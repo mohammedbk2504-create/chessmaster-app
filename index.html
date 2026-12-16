@@ -1,0 +1,2836 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>ChessMaster Pro | محلل الشطرنج الاحترافي</title>
+    
+    <!-- PWA & Mobile Home Screen Meta Tags -->
+    <meta name="theme-color" content="#161512">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ChessMaster">
+    <meta name="application-name" content="ChessMaster Pro">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2381b64c'/%3E%3Ctext x='50' y='72' font-size='64' text-anchor='middle' fill='%23161512'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2381b64c'/%3E%3Ctext x='50' y='72' font-size='64' text-anchor='middle' fill='%23161512'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+    <link id="pwa-manifest-link" rel="manifest" href="">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chess.js Logic Engine -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <!-- Google Fonts: Cairo & Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Cairo', 'Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        chess: {
+                            bg: '#161512',
+                            panel: '#262421',
+                            panelLight: '#302e2b',
+                            border: '#3d3b38',
+                            green: '#81b64c',
+                            greenHover: '#95cc5c',
+                            lightSq: '#eeeed2',
+                            darkSq: '#769656',
+                            brilliant: '#1baca6',
+                            great: '#5c8bb0',
+                            best: '#96bc4b',
+                            excellent: '#96bc4b',
+                            good: '#95af8a',
+                            inaccuracy: '#f7c631',
+                            mistake: '#e6912c',
+                            blunder: '#ca3431'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        :root {
+            --sq-light: #eeeed2;
+            --sq-dark: #769656;
+            --sq-last-light: #f6f669;
+            --sq-last-dark: #baca2b;
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+            --safe-top: env(safe-area-inset-top, 0px);
+        }
+
+        body {
+            background-color: #161512;
+            color: #f3f3f2;
+            font-family: 'Cairo', 'Inter', sans-serif;
+            overflow-x: hidden;
+            padding-top: var(--safe-top);
+            padding-bottom: calc(74px + var(--safe-bottom));
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        @media (min-width: 1024px) {
+            body {
+                padding-bottom: 0;
+            }
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #161512;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #3d3b38;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #81b64c;
+        }
+
+        /* Chessboard Grid */
+        .chess-board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            aspect-ratio: 1 / 1;
+            user-select: none;
+            position: relative;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+        }
+
+        .square {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background-color 0.12s ease;
+        }
+
+        .square.light { background-color: var(--sq-light); }
+        .square.dark { background-color: var(--sq-dark); }
+        .square.selected { background-color: rgba(246, 246, 105, 0.85) !important; }
+        .square.last-move-light { background-color: var(--sq-last-light) !important; }
+        .square.last-move-dark { background-color: var(--sq-last-dark) !important; }
+        .square.check {
+            background: radial-gradient(ellipse at center, rgba(255,0,0,0.88) 0%, rgba(231,0,0,0.5) 45%, rgba(169,0,0,0) 75%) !important;
+        }
+
+        /* Legal move indicator */
+        .legal-dot {
+            width: 30%;
+            height: 30%;
+            border-radius: 50%;
+            background-color: rgba(0, 0, 0, 0.22);
+            pointer-events: none;
+            z-index: 5;
+        }
+        .legal-capture {
+            width: 86%;
+            height: 86%;
+            border-radius: 50%;
+            border: 4px solid rgba(0, 0, 0, 0.22);
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .piece-svg {
+            width: 88%;
+            height: 88%;
+            z-index: 10;
+            pointer-events: none;
+            transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+            filter: drop-shadow(0 2px 3px rgba(0,0,0,0.35));
+        }
+
+        /* Modern Neon/Gloss Piece Style Filter */
+        body.piece-style-modern .piece-svg {
+            filter: drop-shadow(0 3px 5px rgba(0,0,0,0.55)) contrast(1.08) saturate(1.25);
+        }
+
+        /* Symbol Piece Style */
+        .piece-symbol {
+            font-size: clamp(1.5rem, 6.2vw, 2.75rem);
+            line-height: 1;
+            z-index: 10;
+            pointer-events: none;
+            font-family: "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", serif;
+        }
+        .piece-symbol.white-sym {
+            color: #ffffff;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.85), 0 0 2px #000;
+        }
+        .piece-symbol.black-sym {
+            color: #121212;
+            text-shadow: 0 1px 2px rgba(255,255,255,0.45);
+        }
+
+        .coord-rank {
+            position: absolute;
+            top: 2px;
+            left: 3px;
+            font-size: 9px;
+            font-weight: 800;
+            font-family: 'Inter', sans-serif;
+            pointer-events: none;
+            line-height: 1;
+        }
+        .coord-file {
+            position: absolute;
+            bottom: 2px;
+            right: 3px;
+            font-size: 9px;
+            font-weight: 800;
+            font-family: 'Inter', sans-serif;
+            pointer-events: none;
+            line-height: 1;
+        }
+        body.hide-coords .coord-rank,
+        body.hide-coords .coord-file {
+            display: none;
+        }
+
+        /* Move classification badge on board */
+        .move-badge-on-board {
+            position: absolute;
+            top: -3px;
+            right: -3px;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Inter', sans-serif;
+            font-weight: 800;
+            font-size: 10px;
+            color: #fff;
+            z-index: 25;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.55);
+            border: 2px solid #262421;
+            animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0); }
+            100% { transform: scale(1); }
+        }
+
+        /* Evaluation Bar */
+        .eval-bar-container {
+            width: 24px;
+            background-color: #262421;
+            border-radius: 4px;
+            overflow: hidden;
+            position: relative;
+            border: 1px solid #3d3b38;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+        }
+        .eval-bar-fill {
+            width: 100%;
+            background-color: #f3f3f2;
+            transition: height 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .eval-score-label {
+            position: absolute;
+            width: 100%;
+            text-align: center;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8px;
+            font-weight: 700;
+            z-index: 10;
+            padding: 3px 0;
+        }
+
+        /* Arrow overlay SVG */
+        #board-arrows-svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 20;
+        }
+
+        /* Calendar day cell */
+        .cal-day {
+            transition: all 0.15s ease;
+        }
+        .cal-day.has-games {
+            background-color: rgba(129, 182, 76, 0.22);
+            border: 1px solid #81b64c;
+            color: #fff;
+            cursor: pointer;
+        }
+        .cal-day.has-games:hover, .cal-day.selected-day {
+            background-color: #81b64c;
+            color: #161512;
+            font-weight: 800;
+        }
+
+        /* Bottom Mobile Nav Bar */
+        .mobile-bottom-nav {
+            padding-bottom: calc(6px + var(--safe-bottom));
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 lg:left-6 lg:translate-x-0 lg:top-auto lg:bottom-6 z-50 flex flex-col gap-2 w-[92%] max-w-sm pointer-events-none"></div>
+
+    <!-- Promotion Modal -->
+    <div id="promotion-modal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
+        <div class="bg-chess-panel border border-chess-border rounded-2xl p-5 shadow-2xl text-center">
+            <h3 class="text-lg font-bold mb-4 text-white">اختر قطعة الترقية</h3>
+            <div id="promotion-choices" class="flex gap-3 justify-center"></div>
+        </div>
+    </div>
+
+    <!-- Mobile Top App Bar (Visible on Mobile/Tablet) -->
+    <header class="lg:hidden sticky top-0 z-30 bg-chess-panel/95 backdrop-blur border-b border-chess-border px-4 py-2.5 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-chess-green flex items-center justify-center text-chess-bg font-black text-xl shadow">
+                ♞
+            </div>
+            <div>
+                <h1 class="font-extrabold text-base leading-none text-white">ChessMaster <span class="text-chess-green">Pro</span></h1>
+                <span id="mobile-active-user-tag" class="text-[11px] text-gray-400 font-mono">تطبيق الشطرنج المتكامل</span>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <button onclick="installPwaPrompt()" id="mobile-install-header-btn" class="hidden px-2.5 py-1.5 rounded-lg bg-chess-green/20 border border-chess-green text-chess-green text-xs font-bold">
+                📲 تثبيت
+            </button>
+            <button onclick="toggleSoundFromHeader()" title="الصوت" class="w-9 h-9 rounded-xl bg-chess-panelLight border border-chess-border flex items-center justify-center text-base">
+                <span class="sound-status-icon">🔊</span>
+            </button>
+            <button onclick="switchTab('settings')" title="الإعدادات" class="w-9 h-9 rounded-xl bg-chess-panelLight border border-chess-border flex items-center justify-center text-base">
+                ⚙️
+            </button>
+        </div>
+    </header>
+
+    <!-- Desktop Sidebar Navigation (Visible on Large Screens) -->
+    <aside class="hidden lg:flex w-64 bg-chess-panel border-l border-chess-border flex-col justify-between shrink-0 z-30 sticky top-0 h-screen">
+        <div>
+            <!-- Logo Header -->
+            <div class="p-5 border-b border-chess-border flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-chess-green flex items-center justify-center text-chess-bg font-black text-2xl shadow-lg">
+                        ♞
+                    </div>
+                    <div>
+                        <h1 class="font-extrabold text-lg leading-tight text-white tracking-wide">ChessMaster <span class="text-chess-green">Pro</span></h1>
+                        <p class="text-xs text-gray-400">محلل الشطرنج الاحترافي</p>
+                    </div>
+                </div>
+                <button onclick="toggleSoundFromHeader()" title="تفعيل/كتم الصوت" class="p-2 rounded-lg bg-chess-panelLight hover:bg-chess-border text-gray-300 transition">
+                    <span class="sound-status-icon">🔊</span>
+                </button>
+            </div>
+
+            <!-- Navigation Menu -->
+            <nav class="p-3 flex flex-col gap-1.5">
+                <button onclick="switchTab('archive')" id="nav-archive" class="nav-btn active flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-bold transition bg-chess-green text-chess-bg shadow-md">
+                    <span class="text-lg">📅</span>
+                    <span>أرشيف Chess.com</span>
+                </button>
+                <button onclick="switchTab('analyzer')" id="nav-analyzer" class="nav-btn flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-bold transition text-gray-300 hover:bg-chess-panelLight">
+                    <span class="text-lg">🔍</span>
+                    <span>محلل المباريات الذكي</span>
+                </button>
+                <button onclick="switchTab('bots')" id="nav-bots" class="nav-btn flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-bold transition text-gray-300 hover:bg-chess-panelLight">
+                    <span class="text-lg">🤖</span>
+                    <span>العب ضد Stockfish</span>
+                </button>
+                <button onclick="switchTab('puzzles')" id="nav-puzzles" class="nav-btn flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-bold transition text-gray-300 hover:bg-chess-panelLight">
+                    <span class="text-lg">🧩</span>
+                    <span>الألغاز التكتيكية</span>
+                </button>
+                <button onclick="switchTab('settings')" id="nav-settings" class="nav-btn flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-bold transition text-gray-300 hover:bg-chess-panelLight">
+                    <span class="text-lg">⚙️</span>
+                    <span>الإعدادات والتخصيص</span>
+                </button>
+            </nav>
+        </div>
+
+        <!-- Engine Status Footer -->
+        <div class="p-4 border-t border-chess-border bg-chess-bg/40 space-y-2">
+            <div class="flex items-center gap-2 text-xs text-gray-400">
+                <span class="w-2.5 h-2.5 rounded-full bg-chess-green animate-pulse"></span>
+                <span>محرك التحليل جاهز (Stockfish)</span>
+            </div>
+            <p class="text-[11px] text-gray-500">جميع إعداداتك محفوظة تلقائياً ويمكن تعديلها في أي وقت.</p>
+        </div>
+    </aside>
+
+    <!-- Mobile Fixed Bottom Navigation Bar (App-Like Experience) -->
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-chess-panel/95 backdrop-blur-md border-t border-chess-border mobile-bottom-nav grid grid-cols-5 px-1 pt-1.5 shadow-2xl">
+        <button onclick="switchTab('archive')" id="mnav-archive" class="mnav-btn flex flex-col items-center justify-center py-1 rounded-xl text-chess-green font-bold transition">
+            <span class="text-xl leading-none mb-1">📅</span>
+            <span class="text-[10px]">مبارياتي</span>
+        </button>
+        <button onclick="switchTab('analyzer')" id="mnav-analyzer" class="mnav-btn flex flex-col items-center justify-center py-1 rounded-xl text-gray-400 font-semibold transition">
+            <span class="text-xl leading-none mb-1">🔍</span>
+            <span class="text-[10px]">المحلل</span>
+        </button>
+        <button onclick="switchTab('bots')" id="mnav-bots" class="mnav-btn flex flex-col items-center justify-center py-1 rounded-xl text-gray-400 font-semibold transition">
+            <span class="text-xl leading-none mb-1">🤖</span>
+            <span class="text-[10px]">الروبوتات</span>
+        </button>
+        <button onclick="switchTab('puzzles')" id="mnav-puzzles" class="mnav-btn flex flex-col items-center justify-center py-1 rounded-xl text-gray-400 font-semibold transition">
+            <span class="text-xl leading-none mb-1">🧩</span>
+            <span class="text-[10px]">الألغاز</span>
+        </button>
+        <button onclick="switchTab('settings')" id="mnav-settings" class="mnav-btn flex flex-col items-center justify-center py-1 rounded-xl text-gray-400 font-semibold transition">
+            <span class="text-xl leading-none mb-1">⚙️</span>
+            <span class="text-[10px]">الإعدادات</span>
+        </button>
+    </nav>
+
+    <!-- Main Content Workspace -->
+    <main class="flex-1 p-3 sm:p-5 lg:p-6 overflow-y-auto max-w-[1600px] mx-auto w-full">
+
+        <!-- ========================================================= -->
+        <!-- MODULE 1: CHESS.COM ARCHIVE & HISTORY EXPLORER            -->
+        <!-- ========================================================= -->
+        <section id="tab-archive" class="tab-section space-y-4 sm:space-y-5">
+            <!-- Header & Search Bar -->
+            <div class="bg-chess-panel border border-chess-border rounded-2xl p-4 sm:p-5 shadow-xl">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h2 class="text-lg sm:text-2xl font-extrabold text-white flex items-center gap-2">
+                            <span>🌐 أرشيف وأيام اللعب على Chess.com</span>
+                        </h2>
+                        <p class="text-xs sm:text-sm text-gray-400 mt-1">أدخل اسم المستخدم لاستعراض الأيام التي لعبت فيها وتحليل مبارياتك بدقة.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span class="text-gray-400">تجربة:</span>
+                        <button onclick="quickSearchUser('Hikaru')" class="px-2.5 py-1.5 rounded-lg bg-chess-panelLight hover:bg-chess-border text-chess-green font-mono font-bold transition">Hikaru</button>
+                        <button onclick="quickSearchUser('MagnusCarlsen')" class="px-2.5 py-1.5 rounded-lg bg-chess-panelLight hover:bg-chess-border text-chess-green font-mono font-bold transition">Magnus</button>
+                        <button onclick="quickSearchUser('GothamChess')" class="px-2.5 py-1.5 rounded-lg bg-chess-panelLight hover:bg-chess-border text-chess-green font-mono font-bold transition">Gotham</button>
+                    </div>
+                </div>
+
+                <form onsubmit="handleSearchChessCom(event)" class="flex flex-col sm:flex-row gap-2.5">
+                    <div class="relative flex-1">
+                        <input type="text" id="chesscom-username-input" placeholder="اسم المستخدم في Chess.com (مثال: Hikaru)..." 
+                            class="w-full bg-chess-bg border border-chess-border focus:border-chess-green rounded-xl px-4 py-3 text-white placeholder-gray-500 outline-none font-mono text-left text-sm" dir="ltr" required>
+                    </div>
+                    <button type="submit" id="fetch-games-btn" class="bg-chess-green hover:bg-chess-greenHover text-chess-bg font-extrabold px-5 py-3 rounded-xl transition shadow-lg flex items-center justify-center gap-2 cursor-pointer text-sm">
+                        <span>🔍 جلب المباريات</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Player Profile Banner (Hidden until loaded) -->
+            <div id="player-profile-card" class="hidden bg-chess-panel border border-chess-border rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row items-center justify-between gap-4 shadow-lg">
+                <div class="flex items-center gap-3.5 w-full md:w-auto">
+                    <img id="player-avatar" src="" alt="Avatar" class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border-2 border-chess-green bg-chess-bg shrink-0" onerror="this.src='https://placehold.co/80x80/262421/81b64c?text=♟'">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h3 id="player-display-name" class="text-lg sm:text-xl font-extrabold text-white font-mono"></h3>
+                            <span id="player-title-badge" class="hidden px-2 py-0.5 text-xs font-black bg-red-600 text-white rounded"></span>
+                        </div>
+                        <p id="player-meta" class="text-xs text-gray-400 mt-1"></p>
+                    </div>
+                </div>
+                <div id="player-ratings-grid" class="flex flex-wrap gap-2.5 justify-center w-full md:w-auto"></div>
+            </div>
+
+            <!-- Archive Explorer Grid: Calendar & Games List -->
+            <div id="archive-workspace" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+                <!-- Left Column: Month Selector & Interactive Calendar -->
+                <div class="lg:col-span-5 bg-chess-panel border border-chess-border rounded-2xl p-4 sm:p-5 space-y-3.5 h-fit">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-bold text-white text-sm sm:text-base flex items-center gap-2">
+                            <span>🗓️ تقويم الأيام النشطة</span>
+                        </h3>
+                        <select id="archive-month-select" onchange="loadSelectedMonthArchive()" class="bg-chess-bg border border-chess-border rounded-lg px-3 py-1.5 text-xs sm:text-sm text-white font-mono outline-none focus:border-chess-green" dir="ltr"></select>
+                    </div>
+
+                    <div class="flex items-center justify-between text-xs text-gray-400 bg-chess-bg/60 p-2.5 rounded-xl">
+                        <span>الأيام الخضراء تحتوي على مباريات</span>
+                        <button onclick="showAllMonthGames()" class="text-chess-green hover:underline font-bold">كل الشهر</button>
+                    </div>
+
+                    <!-- Days of week header -->
+                    <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-gray-400 pb-1">
+                        <div>أحد</div><div>إثنين</div><div>ثلاثاء</div><div>أربعاء</div><div>خميس</div><div>جمعة</div><div>سبت</div>
+                    </div>
+
+                    <!-- Calendar Grid -->
+                    <div id="calendar-days-grid" class="grid grid-cols-7 gap-1 sm:gap-1.5"></div>
+
+                    <!-- Monthly Summary Stats -->
+                    <div id="month-summary-box" class="grid grid-cols-3 gap-2 pt-2 border-t border-chess-border text-center">
+                        <div class="bg-chess-bg p-2 rounded-xl">
+                            <div class="text-[11px] text-gray-400">المباريات</div>
+                            <div id="stat-month-total" class="text-base sm:text-lg font-extrabold text-white">0</div>
+                        </div>
+                        <div class="bg-chess-bg p-2 rounded-xl">
+                            <div class="text-[11px] text-gray-400">فوز</div>
+                            <div id="stat-month-wins" class="text-base sm:text-lg font-extrabold text-chess-green">0</div>
+                        </div>
+                        <div class="bg-chess-bg p-2 rounded-xl">
+                            <div class="text-[11px] text-gray-400">أيام اللعب</div>
+                            <div id="stat-month-days" class="text-base sm:text-lg font-extrabold text-blue-400">0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Games List for Selected Day/Month -->
+                <div class="lg:col-span-7 bg-chess-panel border border-chess-border rounded-2xl p-4 sm:p-5 flex flex-col">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-chess-border">
+                        <div>
+                            <h3 id="games-list-title" class="font-bold text-base sm:text-lg text-white">مباريات الشهر</h3>
+                            <p id="games-list-subtitle" class="text-xs text-gray-400">اضغط "تحليل المباراة" لفحص النقلات بدقة</p>
+                        </div>
+                        <span id="filtered-games-count" class="px-3 py-1 rounded-full bg-chess-panelLight text-xs font-bold text-chess-green">0 مباراة</span>
+                    </div>
+
+                    <div id="games-list-container" class="space-y-2.5 max-h-[550px] overflow-y-auto pr-1"></div>
+                </div>
+            </div>
+
+            <!-- Empty / Initial State Prompt -->
+            <div id="archive-empty-state" class="bg-chess-panel/60 border border-dashed border-chess-border rounded-2xl p-8 sm:p-10 text-center space-y-3">
+                <div class="text-5xl">♟️</div>
+                <h3 class="text-base sm:text-lg font-bold text-white">ابحث عن حسابك في Chess.com أو احفظه في الإعدادات</h3>
+                <p class="text-xs sm:text-sm text-gray-400 max-w-md mx-auto">يمكنك حفظ اسم المستخدم الخاص بك في قسم <strong>الإعدادات</strong> ليتم تحميل مبارياتك تلقائياً فور فتح التطبيق من شاشة الهاتف.</p>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- MODULE 2: FULL GAME ANALYZER & MOVE CLASSIFIER            -->
+        <!-- ========================================================= -->
+        <section id="tab-analyzer" class="tab-section hidden space-y-4">
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 items-start">
+                
+                <!-- Left/Center: Chessboard + Evaluation Bar -->
+                <div class="xl:col-span-7 flex flex-col items-center bg-chess-panel border border-chess-border rounded-2xl p-3 sm:p-5 shadow-xl">
+                    <!-- Top Player Bar -->
+                    <div class="w-full max-w-[540px] flex items-center justify-between mb-2 px-1">
+                        <div class="flex items-center gap-2">
+                            <div id="top-player-color-box" class="w-6 h-6 sm:w-7 sm:h-7 rounded bg-zinc-900 border border-gray-600 flex items-center justify-center text-xs font-bold">♚</div>
+                            <div>
+                                <span id="top-player-name" class="font-bold text-xs sm:text-sm text-white font-mono">Black</span>
+                                <span id="top-player-rating" class="text-[11px] text-gray-400 font-mono mr-1"></span>
+                            </div>
+                        </div>
+                        <div id="top-player-accuracy-badge" class="hidden px-2 py-0.5 rounded-lg bg-chess-bg border border-chess-border text-[11px] font-mono font-bold">
+                            دقة: <span id="top-accuracy-val" class="text-chess-green">--%</span>
+                        </div>
+                    </div>
+
+                    <!-- Board + Eval Bar Wrapper -->
+                    <div class="w-full max-w-[540px] flex gap-2 items-stretch justify-center">
+                        <!-- Vertical Evaluation Bar -->
+                        <div class="eval-bar-container shrink-0" id="analyzer-eval-bar">
+                            <span id="eval-label-top" class="eval-score-label top-0 text-gray-300">0.0</span>
+                            <div id="eval-bar-white-fill" class="eval-bar-fill" style="height: 50%;"></div>
+                            <span id="eval-label-bottom" class="eval-score-label bottom-0 text-gray-900">0.0</span>
+                        </div>
+
+                        <!-- Main Interactive Chessboard -->
+                        <div class="relative flex-1 max-w-[500px]">
+                            <div id="analyzer-board" class="chess-board w-full"></div>
+                            <svg id="board-arrows-svg" viewBox="0 0 800 800"></svg>
+                        </div>
+                    </div>
+
+                    <!-- Bottom Player Bar -->
+                    <div class="w-full max-w-[540px] flex items-center justify-between mt-2 px-1">
+                        <div class="flex items-center gap-2">
+                            <div id="bottom-player-color-box" class="w-6 h-6 sm:w-7 sm:h-7 rounded bg-gray-100 text-gray-900 border border-gray-400 flex items-center justify-center text-xs font-bold">♔</div>
+                            <div>
+                                <span id="bottom-player-name" class="font-bold text-xs sm:text-sm text-white font-mono">White</span>
+                                <span id="bottom-player-rating" class="text-[11px] text-gray-400 font-mono mr-1"></span>
+                            </div>
+                        </div>
+                        <div id="bottom-player-accuracy-badge" class="hidden px-2 py-0.5 rounded-lg bg-chess-bg border border-chess-border text-[11px] font-mono font-bold">
+                            دقة: <span id="bottom-accuracy-val" class="text-chess-green">--%</span>
+                        </div>
+                    </div>
+
+                    <!-- Board Controls Toolbar -->
+                    <div class="w-full max-w-[540px] grid grid-cols-6 gap-1.5 mt-3 bg-chess-bg p-1.5 sm:p-2 rounded-xl border border-chess-border">
+                        <button onclick="flipAnalyzerBoard()" title="قلب الرقعة" class="py-2 rounded-lg bg-chess-panelLight hover:bg-chess-border text-white font-bold text-sm transition">🔄</button>
+                        <button onclick="goToMove(-1)" title="البداية" class="py-2 rounded-lg bg-chess-panelLight hover:bg-chess-border text-white font-bold text-sm transition">⏮</button>
+                        <button onclick="prevMove()" title="النقلة السابقة" class="py-2 rounded-lg bg-chess-panelLight hover:bg-chess-border text-white font-bold text-sm transition">◀</button>
+                        <button onclick="nextMove()" title="النقلة التالية" class="py-2 rounded-lg bg-chess-panelLight hover:bg-chess-border text-white font-bold text-sm transition">▶</button>
+                        <button onclick="goToMove(analyzerMoves.length - 1)" title="النهاية" class="py-2 rounded-lg bg-chess-panelLight hover:bg-chess-border text-white font-bold text-sm transition">⏭</button>
+                        <button onclick="toggleAutoPlay()" id="autoplay-btn" title="تشغيل تلقائي" class="py-2 rounded-lg bg-chess-panelLight hover:bg-chess-border text-chess-green font-bold text-sm transition">⏯</button>
+                    </div>
+                </div>
+
+                <!-- Right Column: Analysis Report, Graph, Move Classifications & Move List -->
+                <div class="xl:col-span-5 bg-chess-panel border border-chess-border rounded-2xl p-4 sm:p-5 shadow-xl space-y-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-chess-border pb-3">
+                        <div>
+                            <h2 class="text-base sm:text-lg font-extrabold text-white">📊 تقرير التحليل وتصنيف النقلات</h2>
+                            <p id="analyzer-depth-indicator" class="text-[11px] text-gray-400">العمق المحدد: متوازن (Depth 2)</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="openPgnImportModal()" class="px-3 py-2 rounded-xl bg-chess-panelLight hover:bg-chess-border text-xs font-bold text-gray-200 transition">
+                                📋 لصق PGN
+                            </button>
+                            <button onclick="runFullGameAnalysis()" id="run-analysis-btn" class="px-3.5 py-2 rounded-xl bg-chess-green hover:bg-chess-greenHover text-chess-bg text-xs font-extrabold transition shadow-md flex items-center gap-1.5">
+                                <span>⚡ تحليل المباراة</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Analysis Progress Bar -->
+                    <div id="analysis-progress-wrapper" class="hidden space-y-1.5 bg-chess-bg p-3 rounded-xl border border-chess-border">
+                        <div class="flex justify-between text-xs">
+                            <span class="text-chess-green font-bold">جاري تحليل النقلات وتصنيفها...</span>
+                            <span id="analysis-progress-text" class="font-mono text-gray-300">0%</span>
+                        </div>
+                        <div class="w-full h-2 bg-chess-panelLight rounded-full overflow-hidden">
+                            <div id="analysis-progress-bar" class="h-full bg-chess-green transition-all duration-150" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Current Move Feedback Card -->
+                    <div id="current-move-card" class="bg-chess-bg border border-chess-border rounded-xl p-3 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <div id="current-move-badge" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-chess-panelLight flex items-center justify-center font-mono font-black text-base text-white shrink-0">
+                                ♟
+                            </div>
+                            <div>
+                                <div id="current-move-title" class="font-bold text-xs sm:text-sm text-white">وضع البداية</div>
+                                <div id="current-move-desc" class="text-[11px] sm:text-xs text-gray-400">اضغط على "تحليل المباراة" لتقييم جميع النقلات</div>
+                            </div>
+                        </div>
+                        <div class="text-left font-mono shrink-0">
+                            <div class="text-[10px] text-gray-500">التقييم</div>
+                            <div id="current-move-eval" class="text-xs sm:text-sm font-bold text-chess-green">0.00</div>
+                        </div>
+                    </div>
+
+                    <!-- Advantage Evaluation SVG Graph -->
+                    <div class="bg-chess-bg border border-chess-border rounded-xl p-2">
+                        <div class="flex justify-between items-center text-[10px] text-gray-400 mb-1 px-1">
+                            <span>مخطط الأفضلية</span>
+                            <span>الأبيض (أعلى) / الأسود (أسفل)</span>
+                        </div>
+                        <svg id="eval-graph-svg" viewBox="0 0 400 80" class="w-full h-16 sm:h-20 rounded bg-chess-panel/60"></svg>
+                    </div>
+
+                    <!-- Move Classifications Breakdown Table -->
+                    <div class="bg-chess-bg border border-chess-border rounded-xl p-3">
+                        <div class="grid grid-cols-3 text-[11px] font-bold text-gray-400 pb-2 border-b border-chess-border text-center">
+                            <div class="text-right">تصنيف النقلة</div>
+                            <div>الأبيض</div>
+                            <div>الأسود</div>
+                        </div>
+                        <div id="classification-stats-rows" class="divide-y divide-chess-border/50 text-xs mt-1"></div>
+                    </div>
+
+                    <!-- Interactive Move List -->
+                    <div>
+                        <div class="text-xs font-bold text-gray-400 mb-1.5">سجل النقلات:</div>
+                        <div id="analyzer-moves-list" class="bg-chess-bg border border-chess-border rounded-xl p-2 max-h-48 overflow-y-auto grid grid-cols-2 gap-1 font-mono text-xs" dir="ltr"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- MODULE 3: PLAY VS. STOCKFISH BOTS                         -->
+        <!-- ========================================================= -->
+        <section id="tab-bots" class="tab-section hidden">
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 items-start">
+                <!-- Left: Playable Chessboard -->
+                <div class="xl:col-span-7 flex flex-col items-center bg-chess-panel border border-chess-border rounded-2xl p-3 sm:p-5 shadow-xl">
+                    <!-- Opponent Bot Header -->
+                    <div class="w-full max-w-[520px] flex items-center justify-between mb-3 bg-chess-bg p-2.5 rounded-xl border border-chess-border">
+                        <div class="flex items-center gap-2.5">
+                            <div id="bot-avatar-display" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-chess-panelLight flex items-center justify-center text-xl sm:text-2xl">🤖</div>
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span id="bot-name-display" class="font-bold text-xs sm:text-sm text-white">Stockfish 14 NNUE</span>
+                                    <span id="bot-elo-display" class="px-2 py-0.5 rounded bg-chess-green/20 text-chess-green font-mono text-xs font-bold">1650</span>
+                                </div>
+                                <p id="bot-status-msg" class="text-[11px] sm:text-xs text-gray-400">جاهز للتحدي! دورك للعب.</p>
+                            </div>
+                        </div>
+                        <div id="bot-thinking-spinner" class="hidden text-xs text-chess-green font-bold animate-pulse">
+                            ⚙️ يفكر...
+                        </div>
+                    </div>
+
+                    <!-- Playable Board -->
+                    <div class="relative w-full max-w-[500px]">
+                        <div id="bot-board" class="chess-board w-full"></div>
+                        <svg id="bot-hint-svg" viewBox="0 0 800 800" class="absolute inset-0 w-full h-full pointer-events-none z-20"></svg>
+                    </div>
+
+                    <!-- Player Controls -->
+                    <div class="w-full max-w-[520px] grid grid-cols-4 gap-1.5 sm:gap-2 mt-3.5">
+                        <button onclick="startNewBotGame()" class="py-2.5 px-2 rounded-xl bg-chess-green hover:bg-chess-greenHover text-chess-bg font-extrabold text-xs transition shadow">
+                            🔄 جديدة
+                        </button>
+                        <button onclick="undoBotMove()" class="py-2.5 px-2 rounded-xl bg-chess-panelLight hover:bg-chess-border text-white font-bold text-xs transition">
+                            ↩️ تراجع
+                        </button>
+                        <button onclick="showBotHint()" class="py-2.5 px-2 rounded-xl bg-chess-panelLight hover:bg-chess-border text-yellow-400 font-bold text-xs transition">
+                            💡 تلميح
+                        </button>
+                        <button onclick="analyzeFinishedBotGame()" class="py-2.5 px-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition">
+                            📊 تحليل
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Right: Bot & Engine Selection Panel -->
+                <div class="xl:col-span-5 bg-chess-panel border border-chess-border rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-extrabold text-white">🤖 اختر إصدار ومستوى Stockfish</h2>
+                        <p class="text-xs text-gray-400 mt-0.5">اختر قوة المحرك واللون المفضل لديك لبدء المواجهة</p>
+                    </div>
+
+                    <!-- Color Selection -->
+                    <div class="bg-chess-bg p-3 rounded-xl border border-chess-border flex items-center justify-between">
+                        <span class="text-xs sm:text-sm font-bold text-gray-300">العب باللون:</span>
+                        <div class="flex gap-1.5">
+                            <button onclick="setPlayerBotColor('w')" id="btn-color-w" class="px-3 py-1.5 rounded-lg bg-chess-green text-chess-bg font-bold text-xs transition">♔ أبيض</button>
+                            <button onclick="setPlayerBotColor('b')" id="btn-color-b" class="px-3 py-1.5 rounded-lg bg-chess-panelLight text-gray-300 font-bold text-xs transition">♚ أسود</button>
+                            <button onclick="setPlayerBotColor('random')" id="btn-color-random" class="px-3 py-1.5 rounded-lg bg-chess-panelLight text-gray-300 font-bold text-xs transition">🎲 عشوائي</button>
+                        </div>
+                    </div>
+
+                    <!-- Bot Presets List -->
+                    <div id="bot-presets-list" class="space-y-2 max-h-[340px] overflow-y-auto pr-1"></div>
+
+                    <!-- Live Game PGN Log -->
+                    <div class="bg-chess-bg border border-chess-border rounded-xl p-3">
+                        <div class="text-xs font-bold text-gray-400 mb-1">سجل نقلات المباراة:</div>
+                        <div id="bot-moves-log" class="text-xs font-mono text-gray-300 max-h-24 overflow-y-auto leading-relaxed" dir="ltr">
+                            لم تبدأ النقلات بعد...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- MODULE 4: TACTICAL CHESS PUZZLES                          -->
+        <!-- ========================================================= -->
+        <section id="tab-puzzles" class="tab-section hidden">
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 items-start">
+                <!-- Left: Puzzle Board -->
+                <div class="xl:col-span-7 flex flex-col items-center bg-chess-panel border border-chess-border rounded-2xl p-3 sm:p-5 shadow-xl">
+                    <div class="w-full max-w-[500px] flex items-center justify-between mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span id="puzzle-turn-indicator" class="w-3.5 h-3.5 rounded-full bg-white border border-gray-400 inline-block"></span>
+                            <span id="puzzle-prompt-text" class="font-bold text-xs sm:text-sm text-white">دور الأبيض للعب — ابحث عن أفضل نقلة!</span>
+                        </div>
+                        <span id="puzzle-difficulty-badge" class="px-2.5 py-0.5 rounded-lg bg-chess-panelLight text-xs font-bold text-chess-green">متوسط</span>
+                    </div>
+
+                    <div class="relative w-full max-w-[500px]">
+                        <div id="puzzle-board" class="chess-board w-full"></div>
+                        <svg id="puzzle-hint-svg" viewBox="0 0 800 800" class="absolute inset-0 w-full h-full pointer-events-none z-20"></svg>
+                    </div>
+
+                    <div class="w-full max-w-[500px] grid grid-cols-3 gap-2 mt-3.5">
+                        <button onclick="showPuzzleHint()" class="py-2.5 rounded-xl bg-chess-panelLight hover:bg-chess-border text-yellow-400 font-bold text-xs sm:text-sm transition">
+                            💡 تلميح
+                        </button>
+                        <button onclick="retryCurrentPuzzle()" class="py-2.5 rounded-xl bg-chess-panelLight hover:bg-chess-border text-white font-bold text-xs sm:text-sm transition">
+                            🔄 إعادة
+                        </button>
+                        <button onclick="loadNextPuzzle()" class="py-2.5 rounded-xl bg-chess-green hover:bg-chess-greenHover text-chess-bg font-extrabold text-xs sm:text-sm transition shadow">
+                            ⏭ التالي
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Right: Puzzle Stats, Themes & Selector -->
+                <div class="xl:col-span-5 bg-chess-panel border border-chess-border rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+                    <div class="flex items-center justify-between border-b border-chess-border pb-3">
+                        <div>
+                            <h2 class="text-base sm:text-lg font-extrabold text-white">🧩 التدريب التكتيكي والألغاز</h2>
+                            <p class="text-xs text-gray-400">طوّر رؤيتك التكتيكية عبر ألغاز متدرجة</p>
+                        </div>
+                        <div class="text-left">
+                            <div class="text-[11px] text-gray-400">تقييم الألغاز</div>
+                            <div id="user-puzzle-rating" class="text-lg sm:text-xl font-black font-mono text-chess-green">1200</div>
+                        </div>
+                    </div>
+
+                    <!-- Streak & Solved Counter -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="bg-chess-bg border border-chess-border rounded-xl p-3 text-center">
+                            <div class="text-xs text-gray-400">الألغاز المحلولة</div>
+                            <div id="puzzles-solved-count" class="text-xl sm:text-2xl font-extrabold text-white mt-0.5">0</div>
+                        </div>
+                        <div class="bg-chess-bg border border-chess-border rounded-xl p-3 text-center">
+                            <div class="text-xs text-gray-400">سلسلة النجاح 🔥</div>
+                            <div id="puzzles-streak-count" class="text-xl sm:text-2xl font-extrabold text-orange-400 mt-0.5">0</div>
+                        </div>
+                    </div>
+
+                    <!-- Feedback Status Box -->
+                    <div id="puzzle-feedback-box" class="bg-chess-bg border border-chess-border rounded-xl p-3.5 text-center space-y-1">
+                        <div id="puzzle-title-label" class="font-bold text-white text-sm sm:text-base">لغز #1</div>
+                        <div id="puzzle-theme-label" class="text-xs text-chess-green font-semibold">التكتيك: كش مات</div>
+                        <p id="puzzle-status-detail" class="text-xs text-gray-400 pt-1">حرّك القطعة الصحيحة على الرقعة لحل اللغز.</p>
+                    </div>
+
+                    <!-- Filter by Difficulty -->
+                    <div class="space-y-2">
+                        <label class="text-xs font-bold text-gray-400">تصفية مستوى الصعوبة:</label>
+                        <div class="grid grid-cols-4 gap-1.5">
+                            <button onclick="filterPuzzles('all', this)" class="puzzle-filter-btn py-2 rounded-lg bg-chess-green text-chess-bg font-bold text-xs">الكل</button>
+                            <button onclick="filterPuzzles('مبتدئ', this)" class="puzzle-filter-btn py-2 rounded-lg bg-chess-panelLight text-gray-300 font-bold text-xs">مبتدئ</button>
+                            <button onclick="filterPuzzles('متوسط', this)" class="puzzle-filter-btn py-2 rounded-lg bg-chess-panelLight text-gray-300 font-bold text-xs">متوسط</button>
+                            <button onclick="filterPuzzles('متقدم', this)" class="puzzle-filter-btn py-2 rounded-lg bg-chess-panelLight text-gray-300 font-bold text-xs">متقدم</button>
+                        </div>
+                    </div>
+
+                    <!-- Quick Puzzle Selector List -->
+                    <div>
+                        <div class="text-xs font-bold text-gray-400 mb-2">قائمة الألغاز:</div>
+                        <div id="puzzles-quick-list" class="grid grid-cols-5 gap-1.5 max-h-40 overflow-y-auto pr-1"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- MODULE 5: CUSTOMIZABLE SETTINGS & HOME SCREEN SETUP       -->
+        <!-- ========================================================= -->
+        <section id="tab-settings" class="tab-section hidden max-w-4xl mx-auto space-y-5">
+            <!-- Header Banner -->
+            <div class="bg-chess-panel border border-chess-border rounded-2xl p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-2">
+                        <span>⚙️ الإعدادات والتخصيص الشامل</span>
+                    </h2>
+                    <p class="text-xs sm:text-sm text-gray-400 mt-1">عدّل مظهر الرقعة، القطع، المحرك، وحسابك في أي وقت. يتم حفظ جميع التعديلات تلقائياً في جهازك.</p>
+                </div>
+                <div class="flex gap-2 shrink-0">
+                    <button onclick="resetAllSettings()" class="px-4 py-2.5 rounded-xl bg-chess-panelLight hover:bg-red-950/60 border border-chess-border hover:border-red-500 text-gray-200 text-xs font-bold transition">
+                        🔄 استعادة الافتراضي
+                    </button>
+                    <button onclick="saveAndApplySettingsFromForm(true)" class="px-5 py-2.5 rounded-xl bg-chess-green hover:bg-chess-greenHover text-chess-bg text-xs font-extrabold transition shadow-lg">
+                        💾 حفظ وتطبيق التعديلات
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mobile Home Screen / PWA Installation Card -->
+            <div class="bg-gradient-to-l from-chess-panel to-chess-panelLight border border-chess-green/50 rounded-2xl p-5 shadow-xl space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-2xl bg-chess-green text-chess-bg flex items-center justify-center text-3xl font-black shadow-md shrink-0">
+                            📲
+                        </div>
+                        <div>
+                            <h3 class="font-extrabold text-base sm:text-lg text-white">تثبيت التطبيق على الواجهة الرئيسية للهاتف</h3>
+                            <p class="text-xs text-gray-300">اجعل ChessMaster Pro أيقونة مستقلة على شاشة هاتفك الرئيسية ويعمل بملء الشاشة بدون شريط المتصفح.</p>
+                        </div>
+                    </div>
+                    <button onclick="installPwaPrompt()" id="settings-install-btn" class="px-5 py-3 rounded-xl bg-chess-green hover:bg-chess-greenHover text-chess-bg font-extrabold text-xs sm:text-sm transition shadow-lg shrink-0">
+                        📲 إضافة للشاشة الرئيسية الآن
+                    </button>
+                </div>
+
+                <!-- Step-by-step guide for Android & iOS -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
+                    <div class="bg-chess-bg/80 border border-chess-border rounded-xl p-3 space-y-1">
+                        <div class="font-bold text-chess-green">🤖 هواتف أندرويد (Chrome / Samsung):</div>
+                        <p class="text-gray-300 leading-relaxed">اضغط على زر القائمة <strong>(⋮)</strong> أعلى المتصفح ثم اختر <strong>«الإضافة إلى الشاشة الرئيسية» (Add to Home screen)</strong> أو <strong>«تثبيت التطبيق»</strong>.</p>
+                    </div>
+                    <div class="bg-chess-bg/80 border border-chess-border rounded-xl p-3 space-y-1">
+                        <div class="font-bold text-blue-400">🍎 هواتف آيفون (Safari):</div>
+                        <p class="text-gray-300 leading-relaxed">اضغط على زر المشاركة <strong>(📤)</strong> في الأسفل ثم مرر للأسفل واختر <strong>«إضافة إلى الصفحة الرئيسية» (Add to Home Screen)</strong>.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Settings Form Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                
+                <!-- Card 1: Account & Auto-Load -->
+                <div class="bg-chess-panel border border-chess-border rounded-2xl p-5 space-y-4 shadow-lg">
+                    <h3 class="font-bold text-base text-white border-b border-chess-border pb-2.5 flex items-center gap-2">
+                        <span>👤 حساب Chess.com الافتراضي</span>
+                    </h3>
+                    <div class="space-y-2">
+                        <label class="block text-xs font-bold text-gray-300">اسم المستخدم المحفوظ (يُحمّل تلقائياً عند فتح التطبيق):</label>
+                        <input type="text" id="setting-default-username" dir="ltr" placeholder="مثال: Hikaru" 
+                            onchange="saveAndApplySettingsFromForm(true)"
+                            class="w-full bg-chess-bg border border-chess-border focus:border-chess-green rounded-xl px-4 py-2.5 text-sm font-mono text-white outline-none">
+                        <p class="text-[11px] text-gray-400">اتركه فارغاً إذا كنت تفضل إدخال الاسم يدوياً في كل مرة.</p>
+                    </div>
+
+                    <div class="flex items-center justify-between pt-2">
+                        <div>
+                            <div class="text-xs font-bold text-white">تحميل المباريات تلقائياً عند الفتح</div>
+                            <div class="text-[11px] text-gray-400">جلب أحدث شهر فور تشغيل البرنامج</div>
+                        </div>
+                        <input type="checkbox" id="setting-auto-load-user" onchange="saveAndApplySettingsFromForm(true)" class="w-5 h-5 accent-[#81b64c] rounded cursor-pointer">
+                    </div>
+                </div>
+
+                <!-- Card 2: Board Themes & Piece Styles -->
+                <div class="bg-chess-panel border border-chess-border rounded-2xl p-5 space-y-4 shadow-lg">
+                    <h3 class="font-bold text-base text-white border-b border-chess-border pb-2.5 flex items-center gap-2">
+                        <span>🎨 مظهر الرقعة ونمط القطع</span>
+                    </h3>
+                    
+                    <div class="space-y-2">
+                        <label class="block text-xs font-bold text-gray-300">لون رقعة الشطرنج:</label>
+                        <div class="grid grid-cols-2 gap-2" id="board-theme-selector">
+                            <button type="button" onclick="selectBoardTheme('green')" data-theme="green" class="theme-opt-btn p-2.5 rounded-xl border border-chess-border bg-chess-bg flex items-center gap-2.5 text-xs font-bold text-white transition">
+                                <span class="w-6 h-6 rounded flex overflow-hidden shrink-0 border border-gray-600"><span class="w-1/2 h-full bg-[#eeeed2]"></span><span class="w-1/2 h-full bg-[#769656]"></span></span>
+                                <span>أخضر كلاسيكي</span>
+                            </button>
+                            <button type="button" onclick="selectBoardTheme('wood')" data-theme="wood" class="theme-opt-btn p-2.5 rounded-xl border border-chess-border bg-chess-bg flex items-center gap-2.5 text-xs font-bold text-white transition">
+                                <span class="w-6 h-6 rounded flex overflow-hidden shrink-0 border border-gray-600"><span class="w-1/2 h-full bg-[#f0d9b5]"></span><span class="w-1/2 h-full bg-[#b58863]"></span></span>
+                                <span>بني خشبي</span>
+                            </button>
+                            <button type="button" onclick="selectBoardTheme('blue')" data-theme="blue" class="theme-opt-btn p-2.5 rounded-xl border border-chess-border bg-chess-bg flex items-center gap-2.5 text-xs font-bold text-white transition">
+                                <span class="w-6 h-6 rounded flex overflow-hidden shrink-0 border border-gray-600"><span class="w-1/2 h-full bg-[#dee3e6]"></span><span class="w-1/2 h-full bg-[#8ca2ad]"></span></span>
+                                <span>أزرق محيطي</span>
+                            </button>
+                            <button type="button" onclick="selectBoardTheme('dark')" data-theme="dark" class="theme-opt-btn p-2.5 rounded-xl border border-chess-border bg-chess-bg flex items-center gap-2.5 text-xs font-bold text-white transition">
+                                <span class="w-6 h-6 rounded flex overflow-hidden shrink-0 border border-gray-600"><span class="w-1/2 h-full bg-[#9e9e9e]"></span><span class="w-1/2 h-full bg-[#4b4847]"></span></span>
+                                <span>رمادي ليلي</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-xs font-bold text-gray-300">نمط قطع الشطرنج:</label>
+                        <select id="setting-piece-style" onchange="saveAndApplySettingsFromForm(true)" class="w-full bg-chess-bg border border-chess-border focus:border-chess-green rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white outline-none">
+                            <option value="classic">كلاسيكي احترافي (Neo / Cburnett SVG)</option>
+                            <option value="modern">عصري عالي التباين (Modern Contrast)</option>
+                            <option value="symbols">رموز شطرنج تقليدية (Unicode ♔♕♖)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Card 3: Engine & Analysis Preferences -->
+                <div class="bg-chess-panel border border-chess-border rounded-2xl p-5 space-y-4 shadow-lg">
+                    <h3 class="font-bold text-base text-white border-b border-chess-border pb-2.5 flex items-center gap-2">
+                        <span>🧠 إعدادات التحليل ومحرك Stockfish</span>
+                    </h3>
+
+                    <div class="space-y-2">
+                        <label class="block text-xs font-bold text-gray-300">دقة وسرعة التحليل (عمق البحث):</label>
+                        <select id="setting-analysis-depth" onchange="saveAndApplySettingsFromForm(true)" class="w-full bg-chess-bg border border-chess-border focus:border-chess-green rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white outline-none">
+                            <option value="1">سريع جداً (Depth 1 - مناسب للهواتف الضعيفة)</option>
+                            <option value="2">متوازن ودقيق (Depth 2 - موصى به)</option>
+                            <option value="3">عميق جداً (Depth 3 - أقصى دقة تكتيكية)</option>
+                        </select>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-xs font-bold text-gray-300">مستوى Stockfish الافتراضي عند اللعب:</label>
+                        <select id="setting-default-bot" onchange="saveAndApplySettingsFromForm(true)" class="w-full bg-chess-bg border border-chess-border focus:border-chess-green rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white outline-none">
+                            <option value="sf-400">Stockfish 8 (مبتدئ - 450)</option>
+                            <option value="sf-800">Stockfish 10 (هاوي - 850)</option>
+                            <option value="sf-1200">Stockfish 12 (لاعب نادي - 1250)</option>
+                            <option value="sf-1600">Stockfish 14 NNUE (تكتيكي - 1650)</option>
+                            <option value="sf-2100">Stockfish 15 (أستاذ - 2150)</option>
+                            <option value="sf-2800">Stockfish 16 MAX (خارق - 2950)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Card 4: Audio & Visual Helpers -->
+                <div class="bg-chess-panel border border-chess-border rounded-2xl p-5 space-y-4 shadow-lg">
+                    <h3 class="font-bold text-base text-white border-b border-chess-border pb-2.5 flex items-center gap-2">
+                        <span>🎛️ المؤثرات والمساعدات البصرية</span>
+                    </h3>
+
+                    <div class="flex items-center justify-between py-1">
+                        <div>
+                            <div class="text-xs sm:text-sm font-bold text-white">المؤثرات الصوتية للقطع</div>
+                            <div class="text-[11px] text-gray-400">أصوات التحريك، الأسر، والكش</div>
+                        </div>
+                        <input type="checkbox" id="setting-sound-enabled" onchange="saveAndApplySettingsFromForm(true)" class="w-5 h-5 accent-[#81b64c] rounded cursor-pointer">
+                    </div>
+
+                    <div class="flex items-center justify-between py-1 border-t border-chess-border/50">
+                        <div>
+                            <div class="text-xs sm:text-sm font-bold text-white">إظهار إحداثيات الرقعة (a-h / 1-8)</div>
+                            <div class="text-[11px] text-gray-400">عرض الحروف والأرقام على حواف المربعات</div>
+                        </div>
+                        <input type="checkbox" id="setting-show-coords" onchange="saveAndApplySettingsFromForm(true)" class="w-5 h-5 accent-[#81b64c] rounded cursor-pointer">
+                    </div>
+
+                    <div class="flex items-center justify-between py-1 border-t border-chess-border/50">
+                        <div>
+                            <div class="text-xs sm:text-sm font-bold text-white">أسهم أفضل نقلة تلقائياً في التحليل</div>
+                            <div class="text-[11px] text-gray-400">رسم سهم أخضر يوضح النقلة الأفضل عند الأخطاء</div>
+                        </div>
+                        <input type="checkbox" id="setting-show-arrows" onchange="saveAndApplySettingsFromForm(true)" class="w-5 h-5 accent-[#81b64c] rounded cursor-pointer">
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- PGN Import Modal -->
+    <div id="pgn-modal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
+        <div class="bg-chess-panel border border-chess-border rounded-2xl p-5 w-full max-w-lg space-y-4 shadow-2xl">
+            <div class="flex justify-between items-center">
+                <h3 class="text-lg font-bold text-white">📋 استيراد مباراة بصيغة PGN</h3>
+                <button onclick="closePgnImportModal()" class="text-gray-400 hover:text-white text-xl">✕</button>
+            </div>
+            <p class="text-xs text-gray-400">الصق نص PGN لأي مباراة شطرنج وسنقوم بتحميلها وتحليلها فوراً:</p>
+            <textarea id="pgn-textarea" rows="7" dir="ltr" placeholder='[Event "Live Chess"]&#10;[White "Player1"]&#10;[Black "Player2"]&#10;&#10;1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 ...' class="w-full bg-chess-bg border border-chess-border rounded-xl p-3 text-xs font-mono text-white outline-none focus:border-chess-green"></textarea>
+            <div class="flex justify-end gap-2">
+                <button onclick="closePgnImportModal()" class="px-4 py-2 rounded-xl bg-chess-panelLight text-gray-300 text-xs font-bold">إلغاء</button>
+                <button onclick="submitCustomPgn()" class="px-5 py-2 rounded-xl bg-chess-green text-chess-bg text-xs font-extrabold">تحميل وتحليل</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // =========================================================================
+    // 0. PWA MANIFEST GENERATOR & HOME SCREEN INSTALL HANDLER
+    // =========================================================================
+    let deferredInstallPrompt = null;
+
+    function initPwaManifest() {
+        const iconSvg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='110' fill='%2381b64c'/%3E%3Ctext x='256' y='365' font-size='320' text-anchor='middle' fill='%23161512'%3E%E2%99%9E%3C/text%3E%3C/svg%3E";
+        const manifest = {
+            name: "ChessMaster Pro - محلل الشطرنج الاحترافي",
+            short_name: "ChessMaster",
+            description: "تطبيق شطرنج متكامل لتحليل مباريات Chess.com، اللعب ضد Stockfish، وحل الألغاز التكتيكية.",
+            start_url: window.location.href,
+            display: "standalone",
+            orientation: "portrait",
+            background_color: "#161512",
+            theme_color: "#81b64c",
+            icons: [
+                { src: iconSvg, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
+                { src: iconSvg, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+            ]
+        };
+        try {
+            const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+            const manifestUrl = URL.createObjectURL(blob);
+            document.getElementById('pwa-manifest-link').setAttribute('href', manifestUrl);
+        } catch (e) {}
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            document.getElementById('mobile-install-header-btn')?.classList.remove('hidden');
+        });
+    }
+
+    async function installPwaPrompt() {
+        if (deferredInstallPrompt) {
+            deferredInstallPrompt.prompt();
+            const { outcome } = await deferredInstallPrompt.userChoice;
+            if (outcome === 'accepted') {
+                showToast('تم تثبيت التطبيق على شاشتك الرئيسية بنجاح!', 'success');
+                deferredInstallPrompt = null;
+                document.getElementById('mobile-install-header-btn')?.classList.add('hidden');
+            }
+        } else {
+            showToast('لتثبيت التطبيق: اضغط على قائمة المتصفح (⋮ أو زر المشاركة 📤) واختر "الإضافة إلى الشاشة الرئيسية".', 'info');
+        }
+    }
+
+    // =========================================================================
+    // 1. PERSISTENT SETTINGS MANAGER (LOCALSTORAGE - EDITABLE ANYTIME)
+    // =========================================================================
+    const SETTINGS_STORAGE_KEY = 'chessmaster_pro_settings_v2';
+
+    const DEFAULT_SETTINGS = {
+        defaultUsername: '',
+        autoLoadUser: true,
+        boardTheme: 'green',
+        pieceStyle: 'classic',
+        analysisDepth: 2,
+        defaultBotId: 'sf-1600',
+        soundEnabled: true,
+        showCoords: true,
+        showArrows: true
+    };
+
+    const BOARD_THEMES = {
+        green: { light: '#eeeed2', dark: '#769656', lastLight: '#f6f669', lastDark: '#baca2b' },
+        wood:  { light: '#f0d9b5', dark: '#b58863', lastLight: '#cdd26a', lastDark: '#aaa23a' },
+        blue:  { light: '#dee3e6', dark: '#8ca2ad', lastLight: '#9bc7e0', lastDark: '#699bb8' },
+        dark:  { light: '#9e9e9e', dark: '#4b4847', lastLight: '#b5b863', lastDark: '#82853d' }
+    };
+
+    let appSettings = { ...DEFAULT_SETTINGS };
+
+    function loadSettingsFromStorage() {
+        try {
+            const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+            if (raw) {
+                appSettings = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+            }
+        } catch (e) {
+            appSettings = { ...DEFAULT_SETTINGS };
+        }
+        syncSettingsToUI();
+        applyAllSettingsGlobally(false);
+    }
+
+    function syncSettingsToUI() {
+        document.getElementById('setting-default-username').value = appSettings.defaultUsername || '';
+        document.getElementById('setting-auto-load-user').checked = !!appSettings.autoLoadUser;
+        document.getElementById('setting-piece-style').value = appSettings.pieceStyle || 'classic';
+        document.getElementById('setting-analysis-depth').value = String(appSettings.analysisDepth || 2);
+        document.getElementById('setting-default-bot').value = appSettings.defaultBotId || 'sf-1600';
+        document.getElementById('setting-sound-enabled').checked = !!appSettings.soundEnabled;
+        document.getElementById('setting-show-coords').checked = !!appSettings.showCoords;
+        document.getElementById('setting-show-arrows').checked = !!appSettings.showArrows;
+
+        document.querySelectorAll('.theme-opt-btn').forEach(btn => {
+            if (btn.dataset.theme === appSettings.boardTheme) {
+                btn.classList.add('border-chess-green', 'bg-chess-green/20');
+                btn.classList.remove('border-chess-border', 'bg-chess-bg');
+            } else {
+                btn.classList.remove('border-chess-green', 'bg-chess-green/20');
+                btn.classList.add('border-chess-border', 'bg-chess-bg');
+            }
+        });
+    }
+
+    function selectBoardTheme(themeKey) {
+        appSettings.boardTheme = themeKey;
+        syncSettingsToUI();
+        saveAndApplySettingsFromForm(true);
+    }
+
+    function saveAndApplySettingsFromForm(notify = true) {
+        appSettings.defaultUsername = document.getElementById('setting-default-username').value.trim();
+        appSettings.autoLoadUser = document.getElementById('setting-auto-load-user').checked;
+        appSettings.pieceStyle = document.getElementById('setting-piece-style').value;
+        appSettings.analysisDepth = parseInt(document.getElementById('setting-analysis-depth').value, 10) || 2;
+        appSettings.defaultBotId = document.getElementById('setting-default-bot').value;
+        appSettings.soundEnabled = document.getElementById('setting-sound-enabled').checked;
+        appSettings.showCoords = document.getElementById('setting-show-coords').checked;
+        appSettings.showArrows = document.getElementById('setting-show-arrows').checked;
+
+        try {
+            localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(appSettings));
+        } catch (e) {}
+
+        applyAllSettingsGlobally(notify);
+    }
+
+    function applyAllSettingsGlobally(notify = false) {
+        // 1. Apply Board Theme CSS variables
+        const theme = BOARD_THEMES[appSettings.boardTheme] || BOARD_THEMES.green;
+        document.documentElement.style.setProperty('--sq-light', theme.light);
+        document.documentElement.style.setProperty('--sq-dark', theme.dark);
+        document.documentElement.style.setProperty('--sq-last-light', theme.lastLight);
+        document.documentElement.style.setProperty('--sq-last-dark', theme.lastDark);
+
+        // 2. Apply Piece Style class
+        document.body.classList.remove('piece-style-classic', 'piece-style-modern', 'piece-style-symbols');
+        document.body.classList.add(`piece-style-${appSettings.pieceStyle}`);
+
+        // 3. Apply Coordinates visibility
+        if (appSettings.showCoords) document.body.classList.remove('hide-coords');
+        else document.body.classList.add('hide-coords');
+
+        // 4. Sync Sound Icons
+        document.querySelectorAll('.sound-status-icon').forEach(el => {
+            el.textContent = appSettings.soundEnabled ? '🔊' : '🔇';
+        });
+
+        // 5. Update Analyzer Depth Indicator
+        const depthLabels = { 1: 'سريع (Depth 1)', 2: 'متوازن (Depth 2)', 3: 'عميق (Depth 3)' };
+        const depthEl = document.getElementById('analyzer-depth-indicator');
+        if (depthEl) depthEl.textContent = `العمق المحدد: ${depthLabels[appSettings.analysisDepth] || 'متوازن'}`;
+
+        // 6. Update Header User Tag
+        const tagEl = document.getElementById('mobile-active-user-tag');
+        if (tagEl) {
+            tagEl.textContent = appSettings.defaultUsername ? `@${appSettings.defaultUsername}` : 'تطبيق الشطرنج المتكامل';
+        }
+
+        // Re-render all boards immediately to reflect changes
+        if (typeof renderAnalyzerBoard === 'function') renderAnalyzerBoard();
+        if (typeof renderBotBoard === 'function') renderBotBoard();
+        if (typeof renderPuzzleBoard === 'function') renderPuzzleBoard();
+
+        if (notify) {
+            showToast('تم حفظ وتطبيق إعداداتك بنجاح!', 'success');
+        }
+    }
+
+    function resetAllSettings() {
+        appSettings = { ...DEFAULT_SETTINGS };
+        try {
+            localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(appSettings));
+        } catch (e) {}
+        syncSettingsToUI();
+        applyAllSettingsGlobally(false);
+        showToast('تمت استعادة الإعدادات الافتراضية.', 'info');
+    }
+
+    function toggleSoundFromHeader() {
+        appSettings.soundEnabled = !appSettings.soundEnabled;
+        document.getElementById('setting-sound-enabled').checked = appSettings.soundEnabled;
+        saveAndApplySettingsFromForm(false);
+        showToast(appSettings.soundEnabled ? 'تم تفعيل الصوت' : 'تم كتم الصوت', 'info');
+    }
+
+    // =========================================================================
+    // 2. PIECE RENDERING (SVG & UNICODE SYMBOLS)
+    // =========================================================================
+    const PIECE_SVGS = {
+        wK: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5" stroke-linejoin="miter"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" fill="#fff" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" fill="#fff"/><path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0"/></g></svg>`,
+        wQ: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="#fff" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0zM24.5 7.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0zM41 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0zM16 8.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0zM33 9a2 2 0 1 1-4 0 2 2 0 1 1 4 0z"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2-12-7 11V11l-5.5 13.5-3-15-3 15-5.5-14V25L7 14l2 12z" stroke-linecap="butt"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z" stroke-linecap="butt"/><path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none"/></g></svg>`,
+        wR: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="#fff" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5" stroke-linecap="butt"/><path d="M34 14l-3 3H14l-3-3"/><path d="M31 17v12.5H14V17" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M31 29.5l1.5 2.5h-20l1.5-2.5"/><path d="M11 14h23" fill="none" stroke-linejoin="miter"/></g></svg>`,
+        wB: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><g fill="#fff" stroke-linecap="butt"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><path d="M25 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z"/></g><path d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5" stroke-linejoin="miter"/></g></svg>`,
+        wN: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#fff"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#fff"/><path d="M9.5 25.5a.5.5 0 1 1-1 0 .5.5 0 1 1 1 0zM14.933 15.75a.5 1.5 30 1 1-.866-.5.5 1.5 30 1 1 .866.5z" fill="#000"/></g></svg>`,
+        wP: `<svg viewBox="0 0 45 45" class="piece-svg"><path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="#fff" stroke="#000" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+        bK: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6" stroke-linejoin="miter"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" fill="#000" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" fill="#000"/><path d="M20 8h5" stroke-linejoin="miter"/><path d="M32 29.5s8.5-4 6.03-9.65C34.15 14 25 18 22.5 24.5l.01 2.1-.01-2.1C20 18 9.906 14 6.997 19.85c-2.497 5.65 4.853 9 4.853 9" stroke="#ececec"/><path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0" stroke="#ececec"/></g></svg>`,
+        bQ: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="#000" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><g stroke="none"><circle cx="6" cy="12" r="2.75"/><circle cx="14" cy="9" r="2.75"/><circle cx="22.5" cy="8" r="2.75"/><circle cx="31" cy="9" r="2.75"/><circle cx="39" cy="12" r="2.75"/></g><path d="M9 26c8.5-1.5 21-1.5 27 0l2.5-12.5L31 25l-.3-14.1-5.2 13.6-3-14.5-3 14.5-5.2-13.6L14 25 6.5 13.5 9 26z" stroke-linecap="butt"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z" stroke-linecap="butt"/><path d="M11 38.5a35 35 1 0 0 23 0" fill="none" stroke-linecap="butt"/><path d="M11 29a35 35 1 0 1 23 0m-21.5 2.5h20m-21 3a35 35 1 0 0 22 0m-23 3a35 35 1 0 0 24 0" fill="none" stroke="#ececec"/></g></svg>`,
+        bR: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="#000" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12.5 32l1.5-2.5h17l1.5 2.5h-20zM12 36v-4h21v4H12z" stroke-linecap="butt"/><path d="M14 29.5v-13h17v13H14z" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M14 16.5L11 14h23l-3 2.5H14zM11 14V9h4v2h5V9h5v2h5V9h4v5H11z" stroke-linecap="butt"/><path d="M12 35.5h21m-20-4h19m-18-2h17m-17-13h17M11 14h23" fill="none" stroke="#ececec" stroke-width="1" stroke-linejoin="miter"/></g></svg>`,
+        bB: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><g fill="#000" stroke-linecap="butt"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><path d="M25 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z"/></g><path d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5" stroke="#ececec" stroke-linejoin="miter"/></g></svg>`,
+        bN: `<svg viewBox="0 0 45 45" class="piece-svg"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#000"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#000"/><path d="M9.5 25.5a.5.5 0 1 1-1 0 .5.5 0 1 1 1 0zM14.933 15.75a.5 1.5 30 1 1-.866-.5.5 1.5 30 1 1 .866.5z" fill="#ececec" stroke="#ececec"/><path d="M24.55 10.4l-.45 1.45.5.15c3.15 1 5.65 2.49 7.9 6.75S35.75 29.06 35.25 39l-.05.5h2.25l.05-.5c.5-10.06-.88-16.85-3.25-21.34-2.37-4.49-5.79-6.64-9.19-7.16l-.51-.1z" fill="#ececec" stroke="none"/></g></svg>`,
+        bP: `<svg viewBox="0 0 45 45" class="piece-svg"><path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="#000" stroke="#000" stroke-width="1.5" stroke-linecap="round"/></svg>`
+    };
+
+    const PIECE_UNICODE = {
+        wK: '♔', wQ: '♕', wR: '♖', wB: '♗', wN: '♘', wP: '♙',
+        bK: '♚', bQ: '♛', bR: '♜', bB: '♝', bN: '♞', bP: '♟'
+    };
+
+    function getPieceHtml(pieceKey) {
+        if (appSettings.pieceStyle === 'symbols') {
+            const isWhite = pieceKey.startsWith('w');
+            return `<span class="piece-symbol ${isWhite ? 'white-sym' : 'black-sym'}">${PIECE_UNICODE[pieceKey]}</span>`;
+        }
+        return PIECE_SVGS[pieceKey];
+    }
+
+    // =========================================================================
+    // 3. WEB AUDIO API SOUND SYNTHESIZER
+    // =========================================================================
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playChessSound(type) {
+        if (!appSettings.soundEnabled) return;
+        try {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            if (type === 'move') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(165, now);
+                osc.frequency.exponentialRampToValueAtTime(75, now + 0.08);
+                gain.gain.setValueAtTime(0.28, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+                osc.start(now);
+                osc.stop(now + 0.08);
+            } else if (type === 'capture') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(240, now);
+                osc.frequency.exponentialRampToValueAtTime(55, now + 0.12);
+                gain.gain.setValueAtTime(0.32, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+                osc.start(now);
+                osc.stop(now + 0.12);
+            } else if (type === 'check') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.setValueAtTime(680, now + 0.07);
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+                osc.start(now);
+                osc.stop(now + 0.18);
+            } else if (type === 'success') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.setValueAtTime(554.37, now + 0.09);
+                osc.frequency.setValueAtTime(659.25, now + 0.18);
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+                osc.start(now);
+                osc.stop(now + 0.35);
+            } else if (type === 'error') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.linearRampToValueAtTime(110, now + 0.22);
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+                osc.start(now);
+                osc.stop(now + 0.22);
+            }
+        } catch (e) {}
+    }
+
+    function showToast(msg, type = 'success') {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        const colors = {
+            success: 'bg-chess-panel border-chess-green text-white',
+            error: 'bg-red-950 border-red-500 text-red-100',
+            info: 'bg-chess-panel border-blue-400 text-blue-100'
+        };
+        toast.className = `px-4 py-3 rounded-xl border-r-4 shadow-2xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.info}`;
+        toast.innerHTML = `<span>${type === 'error' ? '⚠️' : type === 'success' ? '✅' : 'ℹ️'}</span><span>${msg}</span>`;
+        container.appendChild(toast);
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateY(-8px)';
+            setTimeout(() => toast.remove(), 300);
+        }, 3200);
+    }
+
+    // =========================================================================
+    // 4. NAVIGATION & TAB MANAGEMENT (DESKTOP + MOBILE BOTTOM NAV)
+    // =========================================================================
+    function switchTab(tabId) {
+        document.querySelectorAll('.tab-section').forEach(sec => sec.classList.add('hidden'));
+        document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+
+        // Desktop Sidebar Active State
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            btn.classList.remove('bg-chess-green', 'text-chess-bg', 'shadow-md');
+            btn.classList.add('text-gray-300', 'hover:bg-chess-panelLight');
+        });
+        const activeDesk = document.getElementById(`nav-${tabId}`);
+        if (activeDesk) {
+            activeDesk.classList.remove('text-gray-300', 'hover:bg-chess-panelLight');
+            activeDesk.classList.add('bg-chess-green', 'text-chess-bg', 'shadow-md');
+        }
+
+        // Mobile Bottom Nav Active State
+        document.querySelectorAll('.mnav-btn').forEach(btn => {
+            btn.classList.remove('text-chess-green', 'font-bold');
+            btn.classList.add('text-gray-400', 'font-semibold');
+        });
+        const activeMob = document.getElementById(`mnav-${tabId}`);
+        if (activeMob) {
+            activeMob.classList.remove('text-gray-400', 'font-semibold');
+            activeMob.classList.add('text-chess-green', 'font-bold');
+        }
+
+        if (tabId === 'analyzer') renderAnalyzerBoard();
+        if (tabId === 'bots') renderBotBoard();
+        if (tabId === 'puzzles') renderPuzzleBoard();
+    }
+
+    // =========================================================================
+    // 5. BUILT-IN HIGH-SPEED CHESS ENGINE (MINIMAX + ALPHA-BETA + PST)
+    // =========================================================================
+    const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+
+    const PST = {
+        p: [
+            [0,  0,  0,  0,  0,  0,  0,  0],
+            [50, 50, 50, 50, 50, 50, 50, 50],
+            [10, 10, 20, 30, 30, 20, 10, 10],
+            [5,  5, 10, 25, 25, 10,  5,  5],
+            [0,  0,  0, 20, 20,  0,  0,  0],
+            [5, -5,-10,  0,  0,-10, -5,  5],
+            [5, 10, 10,-20,-20, 10, 10,  5],
+            [0,  0,  0,  0,  0,  0,  0,  0]
+        ],
+        n: [
+            [-50,-40,-30,-30,-30,-30,-40,-50],
+            [-40,-20,  0,  0,  0,  0,-20,-40],
+            [-30,  0, 10, 15, 15, 10,  0,-30],
+            [-30,  5, 15, 20, 20, 15,  5,-30],
+            [-30,  0, 15, 20, 20, 15,  0,-30],
+            [-30,  5, 10, 15, 15, 10,  5,-30],
+            [-40,-20,  0,  5,  5,  0,-20,-40],
+            [-50,-40,-30,-30,-30,-30,-40,-50]
+        ],
+        b: [
+            [-20,-10,-10,-10,-10,-10,-10,-20],
+            [-10,  0,  0,  0,  0,  0,  0,-10],
+            [-10,  0,  5, 10, 10,  5,  0,-10],
+            [-10,  5,  5, 10, 10,  5,  5,-10],
+            [-10,  0, 10, 10, 10, 10,  0,-10],
+            [-10, 10, 10, 10, 10, 10, 10,-10],
+            [-10,  5,  0,  0,  0,  0,  5,-10],
+            [-20,-10,-10,-10,-10,-10,-10,-20]
+        ],
+        r: [
+            [0,  0,  0,  0,  0,  0,  0,  0],
+            [5, 10, 10, 10, 10, 10, 10,  5],
+            [-5,  0,  0,  0,  0,  0,  0, -5],
+            [-5,  0,  0,  0,  0,  0,  0, -5],
+            [-5,  0,  0,  0,  0,  0,  0, -5],
+            [-5,  0,  0,  0,  0,  0,  0, -5],
+            [-5,  0,  0,  0,  0,  0,  0, -5],
+            [0,  0,  0,  5,  5,  0,  0,  0]
+        ],
+        q: [
+            [-20,-10,-10, -5, -5,-10,-10,-20],
+            [-10,  0,  0,  0,  0,  0,  0,-10],
+            [-10,  0,  5,  5,  5,  5,  0,-10],
+            [-5,  0,  5,  5,  5,  5,  0, -5],
+            [0,  0,  5,  5,  5,  5,  0, -5],
+            [-10,  5,  5,  5,  5,  5,  0,-10],
+            [-10,  0,  5,  0,  0,  0,  0,-10],
+            [-20,-10,-10, -5, -5,-10,-10,-20]
+        ],
+        k: [
+            [-30,-40,-40,-50,-50,-40,-40,-30],
+            [-30,-40,-40,-50,-50,-40,-40,-30],
+            [-30,-40,-40,-50,-50,-40,-40,-30],
+            [-30,-40,-40,-50,-50,-40,-40,-30],
+            [-20,-30,-30,-40,-40,-30,-30,-20],
+            [-10,-20,-20,-20,-20,-20,-20,-10],
+            [20, 20,  0,  0,  0,  0, 20, 20],
+            [20, 30, 10,  0,  0, 10, 30, 20]
+        ]
+    };
+
+    function evaluateBoardStatic(chessInstance) {
+        if (chessInstance.in_checkmate()) {
+            return chessInstance.turn() === 'w' ? -99999 : 99999;
+        }
+        if (chessInstance.in_draw() || chessInstance.in_stalemate() || chessInstance.in_threefold_repetition()) {
+            return 0;
+        }
+
+        const board = chessInstance.board();
+        let total = 0;
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const piece = board[r][c];
+                if (!piece) continue;
+                const val = PIECE_VALUES[piece.type] || 0;
+                const pstRow = piece.color === 'w' ? r : 7 - r;
+                const posBonus = PST[piece.type] ? PST[piece.type][pstRow][c] : 0;
+                if (piece.color === 'w') total += (val + posBonus);
+                else total -= (val + posBonus);
+            }
+        }
+        return total;
+    }
+
+    function searchBestMove(chessInstance, depth, randomness = 0) {
+        const moves = chessInstance.moves({ verbose: true });
+        if (moves.length === 0) return { score: evaluateBoardStatic(chessInstance), bestMove: null };
+
+        moves.sort((a, b) => {
+            const scoreA = (a.captured ? 10 : 0) + (a.promotion ? 8 : 0);
+            const scoreB = (b.captured ? 10 : 0) + (b.promotion ? 8 : 0);
+            return scoreB - scoreA;
+        });
+
+        const isMaximizing = chessInstance.turn() === 'w';
+        let bestMove = moves[0];
+        let bestValue = isMaximizing ? -Infinity : Infinity;
+        const scoredMoves = [];
+
+        for (let i = 0; i < moves.length; i++) {
+            const m = moves[i];
+            chessInstance.move(m);
+            const val = alphabeta(chessInstance, depth - 1, -Infinity, Infinity, !isMaximizing);
+            chessInstance.undo();
+
+            scoredMoves.push({ move: m, score: val });
+
+            if (isMaximizing) {
+                if (val > bestValue) { bestValue = val; bestMove = m; }
+            } else {
+                if (val < bestValue) { bestValue = val; bestMove = m; }
+            }
+        }
+
+        if (randomness > 0 && scoredMoves.length > 1) {
+            scoredMoves.sort((a, b) => isMaximizing ? b.score - a.score : a.score - b.score);
+            const poolSize = Math.min(scoredMoves.length, randomness);
+            const chosen = scoredMoves[Math.floor(Math.random() * poolSize)];
+            return { score: chosen.score, bestMove: chosen.move };
+        }
+
+        return { score: bestValue, bestMove };
+    }
+
+    function alphabeta(chessInstance, depth, alpha, beta, isMaximizing) {
+        if (depth === 0 || chessInstance.game_over()) {
+            return evaluateBoardStatic(chessInstance);
+        }
+
+        const moves = chessInstance.moves({ verbose: true });
+        moves.sort((a, b) => (b.captured ? 1 : 0) - (a.captured ? 1 : 0));
+
+        if (isMaximizing) {
+            let maxEval = -Infinity;
+            for (let i = 0; i < moves.length; i++) {
+                chessInstance.move(moves[i]);
+                const ev = alphabeta(chessInstance, depth - 1, alpha, beta, false);
+                chessInstance.undo();
+                maxEval = Math.max(maxEval, ev);
+                alpha = Math.max(alpha, ev);
+                if (beta <= alpha) break;
+            }
+            return maxEval;
+        } else {
+            let minEval = Infinity;
+            for (let i = 0; i < moves.length; i++) {
+                chessInstance.move(moves[i]);
+                const ev = alphabeta(chessInstance, depth - 1, alpha, beta, true);
+                chessInstance.undo();
+                minEval = Math.min(minEval, ev);
+                beta = Math.min(beta, ev);
+                if (beta <= alpha) break;
+            }
+            return minEval;
+        }
+    }
+
+    // =========================================================================
+    // 6. MODULE 1: CHESS.COM API ARCHIVE & CALENDAR EXPLORER
+    // =========================================================================
+    let currentChessComUser = '';
+    let archiveUrls = [];
+    let currentMonthGames = [];
+
+    function quickSearchUser(username) {
+        document.getElementById('chesscom-username-input').value = username;
+        handleSearchChessCom(new Event('submit'));
+    }
+
+    async function handleSearchChessCom(e) {
+        if (e) e.preventDefault();
+        const input = document.getElementById('chesscom-username-input');
+        const username = input.value.trim().toLowerCase();
+        if (!username) return;
+
+        currentChessComUser = username;
+        const btn = document.getElementById('fetch-games-btn');
+        btn.disabled = true;
+        btn.innerHTML = `<span class="animate-spin">⏳</span> <span>جاري الاتصال...</span>`;
+
+        try {
+            const [profileRes, statsRes, archivesRes] = await Promise.all([
+                fetch(`https://api.chess.com/pub/player/${username}`),
+                fetch(`https://api.chess.com/pub/player/${username}/stats`),
+                fetch(`https://api.chess.com/pub/player/${username}/games/archives`)
+            ]);
+
+            if (!profileRes.ok || !archivesRes.ok) {
+                throw new Error('لم يتم العثور على اسم المستخدم في Chess.com');
+            }
+
+            const profile = await profileRes.json();
+            const stats = statsRes.ok ? await statsRes.json() : {};
+            const archivesData = await archivesRes.json();
+
+            renderPlayerProfile(profile, stats);
+
+            archiveUrls = (archivesData.archives || []).reverse();
+            if (archiveUrls.length === 0) {
+                showToast('هذا الحساب لا يحتوي على مباريات مؤرشفة بعد.', 'info');
+                return;
+            }
+
+            const select = document.getElementById('archive-month-select');
+            select.innerHTML = '';
+            archiveUrls.forEach((url) => {
+                const parts = url.split('/');
+                const year = parts[parts.length - 2];
+                const month = parts[parts.length - 1];
+                const opt = document.createElement('option');
+                opt.value = url;
+                opt.textContent = `${year}-${month}`;
+                select.appendChild(opt);
+            });
+
+            document.getElementById('archive-empty-state').classList.add('hidden');
+            document.getElementById('archive-workspace').classList.remove('hidden');
+
+            await loadSelectedMonthArchive();
+            showToast(`تم تحميل أرشيف ${profile.username}`, 'success');
+
+        } catch (err) {
+            showToast(err.message || 'حدث خطأ أثناء الاتصال بخوادم Chess.com', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = `<span>🔍 جلب المباريات</span>`;
+        }
+    }
+
+    function renderPlayerProfile(profile, stats) {
+        const card = document.getElementById('player-profile-card');
+        card.classList.remove('hidden');
+
+        document.getElementById('player-avatar').src = profile.avatar || 'https://placehold.co/80x80/262421/81b64c?text=♟';
+        document.getElementById('player-display-name').textContent = profile.username;
+
+        const titleBadge = document.getElementById('player-title-badge');
+        if (profile.title) {
+            titleBadge.textContent = profile.title;
+            titleBadge.classList.remove('hidden');
+        } else {
+            titleBadge.classList.add('hidden');
+        }
+
+        const joinedDate = profile.joined ? new Date(profile.joined * 1000).toLocaleDateString('ar-EG') : '';
+        document.getElementById('player-meta').textContent = `الحالة: ${profile.status || 'عضو'} • انضم: ${joinedDate}`;
+
+        const ratingsGrid = document.getElementById('player-ratings-grid');
+        ratingsGrid.innerHTML = '';
+        const modes = [
+            { key: 'chess_rapid', label: 'Rapid ⏱️' },
+            { key: 'chess_blitz', label: 'Blitz ⚡' },
+            { key: 'chess_bullet', label: 'Bullet 🚀' }
+        ];
+        modes.forEach(m => {
+            const rating = stats[m.key]?.last?.rating;
+            if (rating) {
+                ratingsGrid.innerHTML += `
+                    <div class="bg-chess-bg border border-chess-border px-3 py-1.5 rounded-xl text-center">
+                        <div class="text-[10px] text-gray-400 font-mono">${m.label}</div>
+                        <div class="text-sm sm:text-base font-extrabold text-chess-green font-mono">${rating}</div>
+                    </div>
+                `;
+            }
+        });
+    }
+
+    async function loadSelectedMonthArchive() {
+        const url = document.getElementById('archive-month-select').value;
+        if (!url) return;
+
+        const container = document.getElementById('games-list-container');
+        container.innerHTML = `<div class="text-center py-10 text-gray-400 animate-pulse text-sm">⏳ جاري تحميل مباريات الشهر...</div>`;
+
+        try {
+            const res = await fetch(url);
+            const data = await res.json();
+            currentMonthGames = (data.games || []).filter(g => g.rules === 'chess' && g.pgn).reverse();
+
+            buildMonthCalendar(url, currentMonthGames);
+            showAllMonthGames();
+        } catch (err) {
+            container.innerHTML = `<div class="text-center py-8 text-red-400 text-sm">تعذر تحميل مباريات هذا الشهر.</div>`;
+        }
+    }
+
+    function buildMonthCalendar(archiveUrl, games) {
+        const parts = archiveUrl.split('/');
+        const year = parseInt(parts[parts.length - 2], 10);
+        const month = parseInt(parts[parts.length - 1], 10);
+
+        const gamesByDay = {};
+        let wins = 0;
+
+        games.forEach(g => {
+            const d = new Date(g.end_time * 1000);
+            const dayNum = d.getUTCDate();
+            if (!gamesByDay[dayNum]) gamesByDay[dayNum] = [];
+            gamesByDay[dayNum].push(g);
+
+            const isWhite = g.white.username.toLowerCase() === currentChessComUser;
+            const userResult = isWhite ? g.white.result : g.black.result;
+            if (userResult === 'win') wins++;
+        });
+
+        document.getElementById('stat-month-total').textContent = games.length;
+        document.getElementById('stat-month-wins').textContent = wins;
+        document.getElementById('stat-month-days').textContent = Object.keys(gamesByDay).length;
+
+        const firstDayOfWeek = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+        const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+        const grid = document.getElementById('calendar-days-grid');
+        grid.innerHTML = '';
+
+        for (let i = 0; i < firstDayOfWeek; i++) {
+            grid.innerHTML += `<div class="h-10 rounded-lg bg-chess-bg/30"></div>`;
+        }
+
+        for (let day = 1; day <= daysInMonth; day++) {
+            const dayGames = gamesByDay[day] || [];
+            const hasGames = dayGames.length > 0;
+            const cell = document.createElement('button');
+            cell.type = 'button';
+            cell.className = `cal-day h-10 sm:h-11 rounded-lg flex flex-col items-center justify-center text-xs font-mono ${hasGames ? 'has-games' : 'bg-chess-bg/50 text-gray-600 cursor-default'}`;
+            cell.innerHTML = `
+                <span>${day}</span>
+                ${hasGames ? `<span class="text-[9px] leading-none mt-0.5 opacity-90">${dayGames.length}🎮</span>` : ''}
+            `;
+            if (hasGames) {
+                cell.onclick = () => {
+                    document.querySelectorAll('.cal-day').forEach(c => c.classList.remove('selected-day'));
+                    cell.classList.add('selected-day');
+                    renderGamesList(dayGames, `مباريات يوم ${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`);
+                };
+            }
+            grid.appendChild(cell);
+        }
+    }
+
+    function showAllMonthGames() {
+        document.querySelectorAll('.cal-day').forEach(c => c.classList.remove('selected-day'));
+        const monthLabel = document.getElementById('archive-month-select').selectedOptions[0]?.textContent || '';
+        renderGamesList(currentMonthGames, `جميع مباريات شهر ${monthLabel}`);
+    }
+
+    function renderGamesList(gamesList, titleText) {
+        document.getElementById('games-list-title').textContent = titleText;
+        document.getElementById('filtered-games-count').textContent = `${gamesList.length} مباراة`;
+        const container = document.getElementById('games-list-container');
+        container.innerHTML = '';
+
+        if (gamesList.length === 0) {
+            container.innerHTML = `<div class="text-center py-8 text-gray-400 text-sm">لا توجد مباريات في هذا التاريخ.</div>`;
+            return;
+        }
+
+        gamesList.forEach((game) => {
+            const isWhite = game.white.username.toLowerCase() === currentChessComUser;
+            const userSide = isWhite ? game.white : game.black;
+            const oppSide = isWhite ? game.black : game.white;
+
+            let outcomeLabel = 'تعادل';
+            let outcomeColor = 'bg-gray-700 text-gray-200';
+            if (userSide.result === 'win') {
+                outcomeLabel = 'فوز 🏆';
+                outcomeColor = 'bg-chess-green/25 text-chess-green border border-chess-green/50';
+            } else if (['checkmated', 'timeout', 'resigned', 'lose', 'abandoned'].includes(userSide.result)) {
+                outcomeLabel = 'خسارة';
+                outcomeColor = 'bg-red-950/70 text-red-400 border border-red-800/50';
+            }
+
+            const dateStr = new Date(game.end_time * 1000).toLocaleString('ar-EG', {
+                month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+            });
+
+            const timeIcon = game.time_class === 'bullet' ? '🚀' : game.time_class === 'blitz' ? '⚡' : '⏱️';
+
+            const card = document.createElement('div');
+            card.className = 'bg-chess-bg hover:bg-chess-panelLight/70 border border-chess-border rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition';
+            card.innerHTML = `
+                <div class="space-y-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="px-2 py-0.5 rounded text-[11px] font-bold ${outcomeColor}">${outcomeLabel}</span>
+                        <span class="text-xs font-mono text-gray-400">${timeIcon} ${game.time_class}</span>
+                        <span class="text-[11px] text-gray-500">• ${dateStr}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 text-xs sm:text-sm font-mono pt-1 flex-wrap" dir="ltr">
+                        <span class="inline-block w-3 h-3 rounded-sm ${isWhite ? 'bg-white' : 'bg-zinc-900 border border-gray-500'}"></span>
+                        <span class="font-bold text-white">${userSide.username}</span>
+                        <span class="text-xs text-gray-400">(${userSide.rating})</span>
+                        <span class="text-gray-500 font-sans text-xs">ضد</span>
+                        <span class="font-bold text-gray-200">${oppSide.username}</span>
+                        <span class="text-xs text-gray-400">(${oppSide.rating})</span>
+                    </div>
+                </div>
+                <button class="analyze-this-game-btn shrink-0 bg-chess-green hover:bg-chess-greenHover text-chess-bg font-extrabold text-xs px-4 py-2.5 rounded-xl transition shadow flex items-center justify-center gap-1.5 cursor-pointer">
+                    <span>🔍 تحليل المباراة</span>
+                </button>
+            `;
+
+            card.querySelector('.analyze-this-game-btn').onclick = () => {
+                loadPgnIntoAnalyzer(game.pgn, !isWhite);
+                switchTab('analyzer');
+                runFullGameAnalysis();
+            };
+
+            container.appendChild(card);
+        });
+    }
+
+    // =========================================================================
+    // 7. MODULE 2: GAME ANALYZER & MOVE CLASSIFIER
+    // =========================================================================
+    const MOVE_CATEGORIES = [
+        { key: 'brilliant', label: 'عبقرية (Brilliant)', symbol: '!!', color: '#1baca6' },
+        { key: 'great',     label: 'رائعة (Great)',     symbol: '!',  color: '#5c8bb0' },
+        { key: 'best',      label: 'أفضل نقلة (Best)',  symbol: '★',  color: '#96bc4b' },
+        { key: 'excellent', label: 'ممتازة (Excellent)',symbol: '✓',  color: '#96bc4b' },
+        { key: 'good',      label: 'جيدة (Good)',       symbol: '•',  color: '#95af8a' },
+        { key: 'inaccuracy',label: 'عدم دقة (Inaccuracy)',symbol: '?!', color: '#f7c631' },
+        { key: 'mistake',   label: 'خطأ (Mistake)',     symbol: '?',  color: '#e6912c' },
+        { key: 'blunder',   label: 'خطأ فادح (Blunder)',symbol: '??', color: '#ca3431' }
+    ];
+
+    let analyzerChess = new Chess();
+    let analyzerMoves = [];
+    let analyzerFens = [];
+    let moveEvaluations = [];
+    let currentMoveIndex = -1;
+    let analyzerFlipped = false;
+    let autoPlayInterval = null;
+
+    const DEFAULT_SAMPLE_PGN = `[Event "Paris Opera Game"]
+[Site "Paris FRA"]
+[Date "1858.11.02"]
+[White "Paul Morphy"]
+[Black "Duke Karl / Count Isouard"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0`;
+
+    function initAnalyzer() {
+        renderClassificationTableSkeleton();
+        loadPgnIntoAnalyzer(DEFAULT_SAMPLE_PGN, false);
+    }
+
+    function renderClassificationTableSkeleton(counts = null) {
+        const container = document.getElementById('classification-stats-rows');
+        container.innerHTML = '';
+        MOVE_CATEGORIES.forEach(cat => {
+            const wCount = counts ? counts.w[cat.key] : 0;
+            const bCount = counts ? counts.b[cat.key] : 0;
+            container.innerHTML += `
+                <div class="grid grid-cols-3 items-center py-1.5 text-center">
+                    <div class="flex items-center gap-2 text-right">
+                        <span class="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black text-white shrink-0" style="background-color: ${cat.color}">${cat.symbol}</span>
+                        <span class="text-gray-200 font-semibold truncate">${cat.label}</span>
+                    </div>
+                    <div class="font-mono font-bold text-white">${wCount}</div>
+                    <div class="font-mono font-bold text-white">${bCount}</div>
+                </div>
+            `;
+        });
+    }
+
+    function loadPgnIntoAnalyzer(pgnText, flipBoard = false) {
+        stopAutoPlay();
+        const tempChess = new Chess();
+        const loaded = tempChess.load_pgn(pgnText, { sloppy: true });
+        if (!loaded) {
+            showToast('تعذر قراءة صيغة PGN المدخلة.', 'error');
+            return false;
+        }
+
+        const headers = tempChess.header();
+        const whiteName = headers.White || 'White';
+        const blackName = headers.Black || 'Black';
+        const whiteElo = headers.WhiteElo ? `(${headers.WhiteElo})` : '';
+        const blackElo = headers.BlackElo ? `(${headers.BlackElo})` : '';
+
+        analyzerFlipped = flipBoard;
+        updatePlayerHeadersUI(whiteName, whiteElo, blackName, blackElo);
+
+        analyzerMoves = tempChess.history({ verbose: true });
+        analyzerFens = [];
+        moveEvaluations = [];
+
+        const replay = new Chess();
+        analyzerFens.push(replay.fen());
+        analyzerMoves.forEach(m => {
+            replay.move(m);
+            analyzerFens.push(replay.fen());
+        });
+
+        document.getElementById('top-player-accuracy-badge').classList.add('hidden');
+        document.getElementById('bottom-player-accuracy-badge').classList.add('hidden');
+        renderClassificationTableSkeleton();
+        renderAnalyzerMoveList();
+        drawEvalGraph();
+        goToMove(analyzerMoves.length - 1);
+        return true;
+    }
+
+    function updatePlayerHeadersUI(wName, wElo, bName, bElo) {
+        if (!analyzerFlipped) {
+            document.getElementById('top-player-name').textContent = bName;
+            document.getElementById('top-player-rating').textContent = bElo;
+            document.getElementById('top-player-color-box').className = 'w-6 h-6 sm:w-7 sm:h-7 rounded bg-zinc-900 border border-gray-600 flex items-center justify-center text-xs font-bold';
+            document.getElementById('top-player-color-box').textContent = '♚';
+
+            document.getElementById('bottom-player-name').textContent = wName;
+            document.getElementById('bottom-player-rating').textContent = wElo;
+            document.getElementById('bottom-player-color-box').className = 'w-6 h-6 sm:w-7 sm:h-7 rounded bg-gray-100 text-gray-900 border border-gray-400 flex items-center justify-center text-xs font-bold';
+            document.getElementById('bottom-player-color-box').textContent = '♔';
+        } else {
+            document.getElementById('top-player-name').textContent = wName;
+            document.getElementById('top-player-rating').textContent = wElo;
+            document.getElementById('top-player-color-box').className = 'w-6 h-6 sm:w-7 sm:h-7 rounded bg-gray-100 text-gray-900 border border-gray-400 flex items-center justify-center text-xs font-bold';
+            document.getElementById('top-player-color-box').textContent = '♔';
+
+            document.getElementById('bottom-player-name').textContent = bName;
+            document.getElementById('bottom-player-rating').textContent = bElo;
+            document.getElementById('bottom-player-color-box').className = 'w-6 h-6 sm:w-7 sm:h-7 rounded bg-zinc-900 border border-gray-600 flex items-center justify-center text-xs font-bold';
+            document.getElementById('bottom-player-color-box').textContent = '♚';
+        }
+    }
+
+    function flipAnalyzerBoard() {
+        analyzerFlipped = !analyzerFlipped;
+        const topName = document.getElementById('top-player-name').textContent;
+        const topElo = document.getElementById('top-player-rating').textContent;
+        const botName = document.getElementById('bottom-player-name').textContent;
+        const botElo = document.getElementById('bottom-player-rating').textContent;
+
+        if (!analyzerFlipped) updatePlayerHeadersUI(botName, botElo, topName, topElo);
+        else updatePlayerHeadersUI(topName, topElo, botName, botElo);
+        renderAnalyzerBoard();
+    }
+
+    function goToMove(index) {
+        if (index < -1) index = -1;
+        if (index >= analyzerMoves.length) index = analyzerMoves.length - 1;
+        currentMoveIndex = index;
+
+        analyzerChess.load(analyzerFens[currentMoveIndex + 1]);
+        renderAnalyzerBoard();
+        highlightActiveMoveInList();
+        updateCurrentMoveFeedback();
+
+        if (currentMoveIndex >= 0) {
+            const m = analyzerMoves[currentMoveIndex];
+            if (analyzerChess.in_check()) playChessSound('check');
+            else if (m.captured) playChessSound('capture');
+            else playChessSound('move');
+        }
+    }
+
+    function prevMove() { goToMove(currentMoveIndex - 1); }
+    function nextMove() { goToMove(currentMoveIndex + 1); }
+
+    function toggleAutoPlay() {
+        if (autoPlayInterval) {
+            stopAutoPlay();
+        } else {
+            if (currentMoveIndex >= analyzerMoves.length - 1) goToMove(-1);
+            document.getElementById('autoplay-btn').classList.add('bg-chess-green', 'text-chess-bg');
+            autoPlayInterval = setInterval(() => {
+                if (currentMoveIndex < analyzerMoves.length - 1) nextMove();
+                else stopAutoPlay();
+            }, 950);
+        }
+    }
+
+    function stopAutoPlay() {
+        if (autoPlayInterval) {
+            clearInterval(autoPlayInterval);
+            autoPlayInterval = null;
+        }
+        document.getElementById('autoplay-btn')?.classList.remove('bg-chess-green', 'text-chess-bg');
+    }
+
+    function renderAnalyzerBoard() {
+        const boardEl = document.getElementById('analyzer-board');
+        if (!boardEl) return;
+        boardEl.innerHTML = '';
+        const boardState = analyzerChess.board();
+        const lastMove = currentMoveIndex >= 0 ? analyzerMoves[currentMoveIndex] : null;
+        const evalData = currentMoveIndex >= 0 ? moveEvaluations[currentMoveIndex] : null;
+        const inCheck = analyzerChess.in_check();
+        const turnColor = analyzerChess.turn();
+        const theme = BOARD_THEMES[appSettings.boardTheme] || BOARD_THEMES.green;
+
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const row = analyzerFlipped ? 7 - r : r;
+                const col = analyzerFlipped ? 7 - c : c;
+                const sqName = String.fromCharCode(97 + col) + (8 - row);
+                const isLight = (row + col) % 2 === 0;
+
+                const sqDiv = document.createElement('div');
+                sqDiv.className = `square ${isLight ? 'light' : 'dark'}`;
+
+                if (lastMove && (lastMove.from === sqName || lastMove.to === sqName)) {
+                    sqDiv.classList.add(isLight ? 'last-move-light' : 'last-move-dark');
+                }
+
+                const piece = boardState[row][col];
+                if (inCheck && piece && piece.type === 'k' && piece.color === turnColor) {
+                    sqDiv.classList.add('check');
+                }
+
+                if (c === 0) {
+                    const rankSpan = document.createElement('span');
+                    rankSpan.className = 'coord-rank';
+                    rankSpan.style.color = isLight ? theme.dark : theme.light;
+                    rankSpan.textContent = 8 - row;
+                    sqDiv.appendChild(rankSpan);
+                }
+                if (r === 7) {
+                    const fileSpan = document.createElement('span');
+                    fileSpan.className = 'coord-file';
+                    fileSpan.style.color = isLight ? theme.dark : theme.light;
+                    fileSpan.textContent = String.fromCharCode(97 + col);
+                    sqDiv.appendChild(fileSpan);
+                }
+
+                if (piece) {
+                    const key = piece.color + piece.type.toUpperCase();
+                    sqDiv.insertAdjacentHTML('beforeend', getPieceHtml(key));
+                }
+
+                if (lastMove && lastMove.to === sqName && evalData) {
+                    const cat = MOVE_CATEGORIES.find(x => x.key === evalData.classification);
+                    if (cat) {
+                        const badge = document.createElement('div');
+                        badge.className = 'move-badge-on-board';
+                        badge.style.backgroundColor = cat.color;
+                        badge.textContent = cat.symbol;
+                        sqDiv.appendChild(badge);
+                    }
+                }
+
+                boardEl.appendChild(sqDiv);
+            }
+        }
+
+        const arrowSvg = document.getElementById('board-arrows-svg');
+        arrowSvg.innerHTML = '';
+        if (appSettings.showArrows && evalData && evalData.bestMove && ['inaccuracy', 'mistake', 'blunder'].includes(evalData.classification)) {
+            drawArrowOnSvg(arrowSvg, evalData.bestMove.from, evalData.bestMove.to, analyzerFlipped, '#96bc4b');
+        }
+    }
+
+    function drawArrowOnSvg(svgEl, fromSq, toSq, flipped, color = '#81b64c') {
+        const getCenter = (sq) => {
+            const col = sq.charCodeAt(0) - 97;
+            const row = 8 - parseInt(sq[1], 10);
+            const c = flipped ? 7 - col : col;
+            const r = flipped ? 7 - row : row;
+            return { x: c * 100 + 50, y: r * 100 + 50 };
+        };
+
+        const p1 = getCenter(fromSq);
+        const p2 = getCenter(toSq);
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const angle = Math.atan2(dy, dx);
+        const len = Math.hypot(dx, dy);
+        const endX = p1.x + (len - 22) * Math.cos(angle);
+        const endY = p1.y + (len - 22) * Math.sin(angle);
+
+        svgEl.innerHTML = `
+            <defs>
+                <marker id="arrowhead-${color.replace('#','')}" markerWidth="4" markerHeight="4" refX="2" refY="2" orient="auto">
+                    <polygon points="0 0, 4 2, 0 4" fill="${color}" opacity="0.9"/>
+                </marker>
+            </defs>
+            <line x1="${p1.x}" y1="${p1.y}" x2="${endX}" y2="${endY}" 
+                stroke="${color}" stroke-width="16" stroke-linecap="round" opacity="0.82"
+                marker-end="url(#arrowhead-${color.replace('#','')})" />
+        `;
+    }
+
+    async function runFullGameAnalysis() {
+        if (analyzerMoves.length === 0) return;
+
+        const btn = document.getElementById('run-analysis-btn');
+        btn.disabled = true;
+        const progWrap = document.getElementById('analysis-progress-wrapper');
+        const progBar = document.getElementById('analysis-progress-bar');
+        const progText = document.getElementById('analysis-progress-text');
+        progWrap.classList.remove('hidden');
+
+        const searchDepth = appSettings.analysisDepth || 2;
+        moveEvaluations = [];
+        const counts = {
+            w: { brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 },
+            b: { brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 }
+        };
+        let whiteAccuracySum = 0, whiteMovesCount = 0;
+        let blackAccuracySum = 0, blackMovesCount = 0;
+
+        const tempGame = new Chess();
+
+        for (let i = 0; i < analyzerMoves.length; i++) {
+            await new Promise(r => setTimeout(r, 12));
+
+            const move = analyzerMoves[i];
+            const isWhite = move.color === 'w';
+
+            const preSearch = searchBestMove(tempGame, searchDepth, 0);
+            const bestMove = preSearch.bestMove;
+            const bestEvalWhite = preSearch.score;
+
+            tempGame.move(move);
+            const postSearch = searchBestMove(tempGame, searchDepth, 0);
+            const actualEvalWhite = postSearch.score;
+
+            const moverBestEval = isWhite ? bestEvalWhite : -bestEvalWhite;
+            const moverActualEval = isWhite ? actualEvalWhite : -actualEvalWhite;
+            const cpLoss = Math.max(0, moverBestEval - moverActualEval);
+
+            const isExactBest = bestMove && (bestMove.from === move.from && bestMove.to === move.to);
+
+            let classification = 'good';
+            let explanation = '';
+
+            const isSacrifice = !move.captured && ['q', 'r', 'b', 'n'].includes(move.piece) && tempGame.in_check();
+            if ((isExactBest && isSacrifice && moverActualEval > 150) || (isExactBest && moverActualEval >= 9000)) {
+                classification = 'brilliant';
+                explanation = `نقلة عبقرية (${move.san})! ضربة تكتيكية حاسمة تمنح أفضلية ساحقة.`;
+            } else if (isExactBest && cpLoss <= 15 && moverBestEval - (isWhite ? evaluateBoardStatic(tempGame) : -evaluateBoardStatic(tempGame)) > 180) {
+                classification = 'great';
+                explanation = `نقلة رائعة (${move.san})! استغلال مثالي لفرصة تكتيكية في الموقف.`;
+            } else if (isExactBest || cpLoss <= 15) {
+                classification = 'best';
+                explanation = `${move.san} هي أفضل نقلة في هذا الموقف.`;
+            } else if (cpLoss <= 45) {
+                classification = 'excellent';
+                explanation = `نقلة ممتازة (${move.san}) تحافظ على تماسك الموقف.`;
+            } else if (cpLoss <= 95) {
+                classification = 'good';
+                explanation = `نقلة جيدة ومقبولة (${move.san}).`;
+            } else if (cpLoss <= 190) {
+                classification = 'inaccuracy';
+                explanation = `عدم دقة (${move.san}). الأفضل كان ${bestMove ? bestMove.san : 'نقلة أخرى'}.`;
+            } else if (cpLoss <= 380) {
+                classification = 'mistake';
+                explanation = `خطأ (${move.san}) أفقدك أفضلية مهمة. الأفضل: ${bestMove ? bestMove.san : ''}.`;
+            } else {
+                classification = 'blunder';
+                explanation = `خطأ فادح (${move.san})! يقلب موازين المباراة. النقلة الصحيحة: ${bestMove ? bestMove.san : ''}.`;
+            }
+
+            counts[move.color][classification]++;
+
+            const moveAcc = Math.max(10, Math.min(100, 103.1668 * Math.exp(-0.004 * cpLoss) - 3.1669));
+            if (isWhite) { whiteAccuracySum += moveAcc; whiteMovesCount++; }
+            else { blackAccuracySum += moveAcc; blackMovesCount++; }
+
+            moveEvaluations.push({
+                evalWhite: actualEvalWhite,
+                classification,
+                explanation,
+                bestMove,
+                cpLoss
+            });
+
+            const pct = Math.round(((i + 1) / analyzerMoves.length) * 100);
+            progBar.style.width = `${pct}%`;
+            progText.textContent = `${pct}%`;
+        }
+
+        const wAcc = whiteMovesCount ? (whiteAccuracySum / whiteMovesCount).toFixed(1) : '0.0';
+        const bAcc = blackMovesCount ? (blackAccuracySum / blackMovesCount).toFixed(1) : '0.0';
+
+        document.getElementById('top-player-accuracy-badge').classList.remove('hidden');
+        document.getElementById('bottom-player-accuracy-badge').classList.remove('hidden');
+
+        if (!analyzerFlipped) {
+            document.getElementById('top-accuracy-val').textContent = `${bAcc}%`;
+            document.getElementById('bottom-accuracy-val').textContent = `${wAcc}%`;
+        } else {
+            document.getElementById('top-accuracy-val').textContent = `${wAcc}%`;
+            document.getElementById('bottom-accuracy-val').textContent = `${bAcc}%`;
+        }
+
+        renderClassificationTableSkeleton(counts);
+        renderAnalyzerMoveList();
+        drawEvalGraph();
+        renderAnalyzerBoard();
+        updateCurrentMoveFeedback();
+
+        btn.disabled = false;
+        setTimeout(() => progWrap.classList.add('hidden'), 800);
+        showToast('اكتمل تحليل المباراة وتصنيف جميع النقلات!', 'success');
+    }
+
+    function updateCurrentMoveFeedback() {
+        const badgeEl = document.getElementById('current-move-badge');
+        const titleEl = document.getElementById('current-move-title');
+        const descEl = document.getElementById('current-move-desc');
+        const evalEl = document.getElementById('current-move-eval');
+
+        if (currentMoveIndex < 0 || !moveEvaluations[currentMoveIndex]) {
+            badgeEl.style.backgroundColor = '#302e2b';
+            badgeEl.textContent = '♟';
+            titleEl.textContent = currentMoveIndex >= 0 ? `النقلة: ${analyzerMoves[currentMoveIndex].san}` : 'بداية المباراة';
+            descEl.textContent = 'اضغط على "تحليل المباراة" لتصنيف النقلات.';
+            updateEvalBar(0);
+            evalEl.textContent = '0.00';
+            return;
+        }
+
+        const data = moveEvaluations[currentMoveIndex];
+        const move = analyzerMoves[currentMoveIndex];
+        const cat = MOVE_CATEGORIES.find(c => c.key === data.classification);
+
+        badgeEl.style.backgroundColor = cat.color;
+        badgeEl.textContent = cat.symbol;
+        titleEl.textContent = `${Math.floor(currentMoveIndex / 2) + 1}${move.color === 'w' ? '.' : '...'} ${move.san} — ${cat.label}`;
+        descEl.textContent = data.explanation;
+
+        const pawns = data.evalWhite / 100;
+        let evalStr = pawns >= 0 ? `+${pawns.toFixed(2)}` : pawns.toFixed(2);
+        if (Math.abs(data.evalWhite) > 9000) evalStr = data.evalWhite > 0 ? '+M' : '-M';
+        evalEl.textContent = evalStr;
+        updateEvalBar(data.evalWhite);
+    }
+
+    function updateEvalBar(evalCp) {
+        const clamped = Math.max(-1000, Math.min(1000, evalCp));
+        const winProb = 50 + 50 * (2 / (1 + Math.exp(-0.004 * clamped)) - 1);
+        const whiteHeight = analyzerFlipped ? (100 - winProb) : winProb;
+        document.getElementById('eval-bar-white-fill').style.height = `${whiteHeight}%`;
+
+        const absScore = Math.abs(evalCp / 100).toFixed(1);
+        const textScore = Math.abs(evalCp) > 9000 ? 'M' : absScore;
+        if (evalCp >= 0) {
+            document.getElementById('eval-label-bottom').textContent = textScore;
+            document.getElementById('eval-label-top').textContent = '';
+        } else {
+            document.getElementById('eval-label-top').textContent = textScore;
+            document.getElementById('eval-label-bottom').textContent = '';
+        }
+    }
+
+    function renderAnalyzerMoveList() {
+        const listEl = document.getElementById('analyzer-moves-list');
+        listEl.innerHTML = '';
+
+        for (let i = 0; i < analyzerMoves.length; i += 2) {
+            const moveNum = Math.floor(i / 2) + 1;
+            const wMove = analyzerMoves[i];
+            const bMove = analyzerMoves[i + 1];
+
+            listEl.appendChild(createMoveCellButton(i, `${moveNum}. ${wMove.san}`));
+            if (bMove) listEl.appendChild(createMoveCellButton(i + 1, bMove.san));
+            else listEl.appendChild(document.createElement('div'));
+        }
+    }
+
+    function createMoveCellButton(idx, label) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = `move-item-${idx}`;
+        btn.className = 'move-list-btn flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-chess-panelLight text-gray-200 transition text-left';
+
+        const evalData = moveEvaluations[idx];
+        let badgeHtml = '';
+        if (evalData) {
+            const cat = MOVE_CATEGORIES.find(c => c.key === evalData.classification);
+            if (cat) {
+                badgeHtml = `<span class="px-1.5 py-0.5 rounded text-[10px] font-black text-white" style="background-color:${cat.color}">${cat.symbol}</span>`;
+            }
+        }
+
+        btn.innerHTML = `<span>${label}</span>${badgeHtml}`;
+        btn.onclick = () => goToMove(idx);
+        return btn;
+    }
+
+    function highlightActiveMoveInList() {
+        document.querySelectorAll('.move-list-btn').forEach(b => {
+            b.classList.remove('bg-chess-green', 'text-chess-bg', 'font-bold');
+        });
+        if (currentMoveIndex >= 0) {
+            const active = document.getElementById(`move-item-${currentMoveIndex}`);
+            if (active) {
+                active.classList.add('bg-chess-green', 'text-chess-bg', 'font-bold');
+                active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+        }
+    }
+
+    function drawEvalGraph() {
+        const svg = document.getElementById('eval-graph-svg');
+        const width = 400, height = 80, mid = 40;
+        if (moveEvaluations.length === 0) {
+            svg.innerHTML = `<line x1="0" y1="${mid}" x2="${width}" y2="${mid}" stroke="#3d3b38" stroke-width="1"/>`;
+            return;
+        }
+
+        let points = `0,${mid} `;
+        const stepX = width / Math.max(1, moveEvaluations.length - 1);
+
+        moveEvaluations.forEach((ev, idx) => {
+            const x = idx * stepX;
+            const clamped = Math.max(-800, Math.min(800, ev.evalWhite));
+            const y = mid - (clamped / 800) * (mid - 4);
+            points += `${x.toFixed(1)},${y.toFixed(1)} `;
+        });
+
+        svg.innerHTML = `
+            <line x1="0" y1="${mid}" x2="${width}" y2="${mid}" stroke="#3d3b38" stroke-width="1" stroke-dasharray="3,3"/>
+            <polyline fill="none" stroke="#81b64c" stroke-width="2.2" points="${points.trim()}" />
+        `;
+    }
+
+    function openPgnImportModal() {
+        document.getElementById('pgn-modal').classList.remove('hidden');
+        document.getElementById('pgn-modal').classList.add('flex');
+    }
+    function closePgnImportModal() {
+        document.getElementById('pgn-modal').classList.add('hidden');
+        document.getElementById('pgn-modal').classList.remove('flex');
+    }
+    function submitCustomPgn() {
+        const pgn = document.getElementById('pgn-textarea').value.trim();
+        if (pgn && loadPgnIntoAnalyzer(pgn, false)) {
+            closePgnImportModal();
+            runFullGameAnalysis();
+        }
+    }
+
+    // =========================================================================
+    // 8. MODULE 3: PLAY VS. STOCKFISH BOTS
+    // =========================================================================
+    const BOT_PROFILES = [
+        { id: 'sf-400',  name: 'Stockfish 8 (مبتدئ)',       elo: 450,  depth: 1, randomness: 8, avatar: '🐣', desc: 'يرتكب أخطاء تعليمية، مثالي للمبتدئين.' },
+        { id: 'sf-800',  name: 'Stockfish 10 (هاوي)',       elo: 850,  depth: 1, randomness: 5, avatar: '♟️', desc: 'يلعب الافتتاحيات الأساسية ويغفل التكتيكات الطويلة.' },
+        { id: 'sf-1200', name: 'Stockfish 12 (لاعب نادي)',  elo: 1250, depth: 2, randomness: 4, avatar: '🛡️', desc: 'متوازن ويدافع عن قطعه بشكل جيد.' },
+        { id: 'sf-1600', name: 'Stockfish 14 NNUE (تكتيكي)',elo: 1650, depth: 2, randomness: 2, avatar: '⚔️', desc: 'يعاقب الأخطاء التكتيكية بسرعة ودقة.' },
+        { id: 'sf-2100', name: 'Stockfish 15 (أستاذ)',      elo: 2150, depth: 3, randomness: 1, avatar: '👑', desc: 'لعب موضعي قوي وحسابات عميقة.' },
+        { id: 'sf-2800', name: 'Stockfish 16 MAX (خارق)',   elo: 2950, depth: 3, randomness: 0, avatar: '🔥', desc: 'أقصى قوة حسابية بدون أي تساهل!' }
+    ];
+
+    let selectedBot = BOT_PROFILES[3];
+    let playerBotColor = 'w';
+    let botGame = new Chess();
+    let botSelectedSquare = null;
+    let botLegalMoves = [];
+
+    function initBotModule() {
+        selectedBot = BOT_PROFILES.find(b => b.id === appSettings.defaultBotId) || BOT_PROFILES[3];
+        const list = document.getElementById('bot-presets-list');
+        list.innerHTML = '';
+        BOT_PROFILES.forEach(bot => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.id = `bot-preset-${bot.id}`;
+            btn.className = `bot-preset-btn w-full text-right p-3 rounded-xl border transition flex items-center justify-between ${bot.id === selectedBot.id ? 'bg-chess-green/20 border-chess-green' : 'bg-chess-bg border-chess-border hover:bg-chess-panelLight'}`;
+            btn.innerHTML = `
+                <div class="flex items-center gap-3">
+                    <span class="text-2xl">${bot.avatar}</span>
+                    <div>
+                        <div class="font-bold text-xs sm:text-sm text-white">${bot.name}</div>
+                        <div class="text-[11px] text-gray-400">${bot.desc}</div>
+                    </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-lg bg-chess-panel font-mono text-xs font-extrabold text-chess-green">${bot.elo}</span>
+            `;
+            btn.onclick = () => {
+                selectedBot = bot;
+                document.querySelectorAll('.bot-preset-btn').forEach(b => {
+                    b.classList.remove('bg-chess-green/20', 'border-chess-green');
+                    b.classList.add('bg-chess-bg', 'border-chess-border');
+                });
+                btn.classList.remove('bg-chess-bg', 'border-chess-border');
+                btn.classList.add('bg-chess-green/20', 'border-chess-green');
+                startNewBotGame();
+            };
+            list.appendChild(btn);
+        });
+
+        startNewBotGame();
+    }
+
+    function setPlayerBotColor(c) {
+        playerBotColor = c === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : c;
+        ['w', 'b', 'random'].forEach(key => {
+            const el = document.getElementById(`btn-color-${key}`);
+            el.className = key === c
+                ? 'px-3 py-1.5 rounded-lg bg-chess-green text-chess-bg font-bold text-xs transition'
+                : 'px-3 py-1.5 rounded-lg bg-chess-panelLight text-gray-300 font-bold text-xs transition';
+        });
+        startNewBotGame();
+    }
+
+    function startNewBotGame() {
+        botGame = new Chess();
+        botSelectedSquare = null;
+        botLegalMoves = [];
+        document.getElementById('bot-hint-svg').innerHTML = '';
+        document.getElementById('bot-avatar-display').textContent = selectedBot.avatar;
+        document.getElementById('bot-name-display').textContent = selectedBot.name;
+        document.getElementById('bot-elo-display').textContent = selectedBot.elo;
+        document.getElementById('bot-status-msg').textContent = 'المباراة بدأت! حظاً موفقاً.';
+        updateBotMovesLog();
+        renderBotBoard();
+
+        if (playerBotColor === 'b') triggerBotResponse();
+    }
+
+    function renderBotBoard() {
+        const boardEl = document.getElementById('bot-board');
+        if (!boardEl) return;
+        boardEl.innerHTML = '';
+        const flipped = playerBotColor === 'b';
+        const boardState = botGame.board();
+        const history = botGame.history({ verbose: true });
+        const lastMove = history.length > 0 ? history[history.length - 1] : null;
+        const inCheck = botGame.in_check();
+        const turnColor = botGame.turn();
+        const theme = BOARD_THEMES[appSettings.boardTheme] || BOARD_THEMES.green;
+
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const row = flipped ? 7 - r : r;
+                const col = flipped ? 7 - c : c;
+                const sqName = String.fromCharCode(97 + col) + (8 - row);
+                const isLight = (row + col) % 2 === 0;
+
+                const sqDiv = document.createElement('div');
+                sqDiv.className = `square ${isLight ? 'light' : 'dark'}`;
+
+                if (botSelectedSquare === sqName) sqDiv.classList.add('selected');
+                if (lastMove && (lastMove.from === sqName || lastMove.to === sqName)) {
+                    sqDiv.classList.add(isLight ? 'last-move-light' : 'last-move-dark');
+                }
+
+                const piece = boardState[row][col];
+                if (inCheck && piece && piece.type === 'k' && piece.color === turnColor) {
+                    sqDiv.classList.add('check');
+                }
+
+                if (c === 0) {
+                    const rankSpan = document.createElement('span');
+                    rankSpan.className = 'coord-rank';
+                    rankSpan.style.color = isLight ? theme.dark : theme.light;
+                    rankSpan.textContent = 8 - row;
+                    sqDiv.appendChild(rankSpan);
+                }
+                if (r === 7) {
+                    const fileSpan = document.createElement('span');
+                    fileSpan.className = 'coord-file';
+                    fileSpan.style.color = isLight ? theme.dark : theme.light;
+                    fileSpan.textContent = String.fromCharCode(97 + col);
+                    sqDiv.appendChild(fileSpan);
+                }
+
+                if (piece) {
+                    sqDiv.insertAdjacentHTML('beforeend', getPieceHtml(piece.color + piece.type.toUpperCase()));
+                }
+
+                const legalTarget = botLegalMoves.find(m => m.to === sqName);
+                if (legalTarget) {
+                    const dot = document.createElement('div');
+                    dot.className = legalTarget.captured ? 'legal-capture' : 'legal-dot';
+                    sqDiv.appendChild(dot);
+                }
+
+                sqDiv.onclick = () => handleBotSquareClick(sqName);
+                boardEl.appendChild(sqDiv);
+            }
+        }
+    }
+
+    function handleBotSquareClick(sqName) {
+        if (botGame.game_over() || botGame.turn() !== playerBotColor) return;
+
+        const targetMove = botLegalMoves.find(m => m.to === sqName);
+        if (targetMove) {
+            if (targetMove.promotion) {
+                promptPromotion(playerBotColor, (promoPiece) => {
+                    executePlayerBotMove({ from: targetMove.from, to: targetMove.to, promotion: promoPiece });
+                });
+            } else {
+                executePlayerBotMove({ from: targetMove.from, to: targetMove.to });
+            }
+            return;
+        }
+
+        const piece = botGame.get(sqName);
+        if (piece && piece.color === playerBotColor) {
+            botSelectedSquare = sqName;
+            botLegalMoves = botGame.moves({ square: sqName, verbose: true });
+        } else {
+            botSelectedSquare = null;
+            botLegalMoves = [];
+        }
+        renderBotBoard();
+    }
+
+    function executePlayerBotMove(moveObj) {
+        const move = botGame.move(moveObj);
+        if (!move) return;
+
+        botSelectedSquare = null;
+        botLegalMoves = [];
+        document.getElementById('bot-hint-svg').innerHTML = '';
+
+        if (botGame.in_check()) playChessSound('check');
+        else if (move.captured) playChessSound('capture');
+        else playChessSound('move');
+
+        renderBotBoard();
+        updateBotMovesLog();
+
+        if (checkBotGameOver()) return;
+        triggerBotResponse();
+    }
+
+    function triggerBotResponse() {
+        document.getElementById('bot-thinking-spinner').classList.remove('hidden');
+        document.getElementById('bot-status-msg').textContent = `${selectedBot.name} يحسب النقلة...`;
+
+        setTimeout(() => {
+            const search = searchBestMove(botGame, selectedBot.depth, selectedBot.randomness);
+            if (search.bestMove) {
+                const move = botGame.move(search.bestMove);
+                if (botGame.in_check()) playChessSound('check');
+                else if (move.captured) playChessSound('capture');
+                else playChessSound('move');
+            }
+
+            document.getElementById('bot-thinking-spinner').classList.add('hidden');
+            renderBotBoard();
+            updateBotMovesLog();
+            if (!checkBotGameOver()) {
+                document.getElementById('bot-status-msg').textContent = 'دورك للعب!';
+            }
+        }, 280);
+    }
+
+    function checkBotGameOver() {
+        if (!botGame.game_over()) return false;
+        let msg = 'انتهت المباراة بالتعادل!';
+        if (botGame.in_checkmate()) {
+            const winner = botGame.turn() === 'w' ? 'الأسود' : 'الأبيض';
+            msg = `كش مات! فاز ${winner} 🏆`;
+            playChessSound('success');
+        }
+        document.getElementById('bot-status-msg').textContent = msg;
+        showToast(msg, 'info');
+        return true;
+    }
+
+    function undoBotMove() {
+        if (botGame.history().length < 2) return;
+        botGame.undo();
+        botGame.undo();
+        botSelectedSquare = null;
+        botLegalMoves = [];
+        document.getElementById('bot-hint-svg').innerHTML = '';
+        renderBotBoard();
+        updateBotMovesLog();
+    }
+
+    function showBotHint() {
+        if (botGame.game_over() || botGame.turn() !== playerBotColor) return;
+        const hint = searchBestMove(botGame, 2, 0);
+        if (hint.bestMove) {
+            drawArrowOnSvg(document.getElementById('bot-hint-svg'), hint.bestMove.from, hint.bestMove.to, playerBotColor === 'b', '#f7c631');
+            showToast(`تلميح المحرك: جرّب ${hint.bestMove.san}`, 'info');
+        }
+    }
+
+    function updateBotMovesLog() {
+        const pgn = botGame.pgn();
+        document.getElementById('bot-moves-log').textContent = pgn || 'لم تبدأ النقلات بعد...';
+    }
+
+    function analyzeFinishedBotGame() {
+        if (botGame.history().length === 0) {
+            showToast('العب بعض النقلات أولاً قبل التحليل.', 'info');
+            return;
+        }
+        botGame.header('White', playerBotColor === 'w' ? 'أنت' : selectedBot.name);
+        botGame.header('Black', playerBotColor === 'b' ? 'أنت' : selectedBot.name);
+        loadPgnIntoAnalyzer(botGame.pgn(), playerBotColor === 'b');
+        switchTab('analyzer');
+        runFullGameAnalysis();
+    }
+
+    function promptPromotion(color, callback) {
+        const modal = document.getElementById('promotion-modal');
+        const container = document.getElementById('promotion-choices');
+        container.innerHTML = '';
+        ['q', 'r', 'b', 'n'].forEach(p => {
+            const btn = document.createElement('button');
+            btn.className = 'w-16 h-16 rounded-xl bg-chess-bg hover:bg-chess-green border border-chess-border flex items-center justify-center transition';
+            btn.innerHTML = getPieceHtml(color + p.toUpperCase());
+            btn.onclick = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                callback(p);
+            };
+            container.appendChild(btn);
+        });
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    // =========================================================================
+    // 9. MODULE 4: TACTICAL CHESS PUZZLES
+    // =========================================================================
+    const PUZZLES_DB = [
+        { id: 1,  difficulty: 'مبتدئ', theme: 'كش مات الصف الخلفي', fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', moves: ['d1d8'] },
+        { id: 2,  difficulty: 'مبتدئ', theme: 'شوكة الحصان الملكية', fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4', moves: ['f3g5', 'd7d5', 'e4d5'] },
+        { id: 3,  difficulty: 'مبتدئ', theme: 'كش مات في نقلة واحدة', fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 3', moves: ['f3f7'] },
+        { id: 4,  difficulty: 'مبتدئ', theme: 'ربط الوزير بالملك (Pin)', fen: '4k3/8/8/4q3/8/8/4R3/4K3 w - - 0 1', moves: ['e2e5'] },
+        { id: 5,  difficulty: 'مبتدئ', theme: 'تضحية الفيل وكش مات', fen: 'r1b2rk1/pp1p1ppp/2n2q2/2b1p3/4P3/2NP1N2/PPP1BPPP/R1BQ1RK1 b - - 0 7', moves: ['c5f2', 'f1f2', 'f6f2'] },
+        { id: 6,  difficulty: 'متوسط', theme: 'هجوم مزدوج بالوزير', fen: 'r2qk2r/ppp2ppp/2np1n2/2b1p1B1/2B1P1b1/2NP1N2/PPP2PPP/R2QK2R w KQkq - 0 7', moves: ['c3d5', 'f6d5', 'g5d8'] },
+        { id: 7,  difficulty: 'متوسط', theme: 'كش مات الخنق (Smothered Mate)', fen: '6rk/6pp/7N/8/8/8/8/6K1 w - - 0 1', moves: ['h6f7'] },
+        { id: 8,  difficulty: 'متوسط', theme: 'تكتيك التشتيت (Deflection)', fen: '3r2k1/5ppp/8/8/8/2Q5/5PPP/3R2K1 w - - 0 1', moves: ['d1d8', 'c3c8'] },
+        { id: 9,  difficulty: 'متوسط', theme: 'السيخ التكتيكي (Skewer)', fen: '8/8/8/3k4/8/8/3R4/3K1q2 w - - 0 1', moves: ['d2f2', 'd5e4', 'f2f1'] },
+        { id: 10, difficulty: 'متوسط', theme: 'هجوم مكشوف قاتل', fen: 'r1bq1rk1/ppp2ppp/2n5/3np3/2B5/2N2N2/PPPP1PPP/R1BQ1RK1 w - - 0 8', moves: ['c4d5', 'd8d5', 'c3d5'] },
+        { id: 11, difficulty: 'متقدم', theme: 'تضحية الرخ للفتح على الملك', fen: 'r4rk1/ppp2ppp/2n5/3q4/3P4/2P2N2/PP3PPP/R2QR1K1 w - - 0 14', moves: ['e1e8', 'a8e8', 'd1b3'] },
+        { id: 12, difficulty: 'متقدم', theme: 'مات في نقلتين بالتضحية', fen: '5rk1/4Nppp/8/8/8/8/5PPP/4R1K1 w - - 0 1', moves: ['e7g6', 'f7g6', 'e1e8'] },
+        { id: 13, difficulty: 'متقدم', theme: 'هجوم مزدوج على الرخ والملك', fen: '2r3k1/5ppp/8/3N4/8/8/5PPP/6K1 w - - 0 1', moves: ['d5e7', 'g8f8', 'e7c8'] },
+        { id: 14, difficulty: 'متقدم', theme: 'ترقية البيدق التكتيكية', fen: '8/P4k2/8/8/8/8/5K2/r7 w - - 0 1', moves: ['a7a8q', 'a1a8'] },
+        { id: 15, difficulty: 'متقدم', theme: 'تدمير غطاء الملك', fen: 'r1bq1rk1/pp2ppbp/2np1np1/8/3NP3/2N1BP2/PPPQ2PP/2KR1B1R w - - 0 9', moves: ['e3h6', 'g7h6', 'd2h6'] }
+    ];
+
+    let filteredPuzzles = [...PUZZLES_DB];
+    let currentPuzzleIdx = 0;
+    let puzzleGame = new Chess();
+    let puzzleStep = 0;
+    let puzzleSelectedSq = null;
+    let puzzleLegalMoves = [];
+    let userPuzzleRating = 1200;
+    let puzzlesSolved = 0;
+    let puzzlesStreak = 0;
+    let puzzleSolvedFlag = false;
+
+    function initPuzzlesModule() {
+        renderPuzzleQuickList();
+        loadPuzzleByIndex(0);
+    }
+
+    function filterPuzzles(diff, btnEl) {
+        document.querySelectorAll('.puzzle-filter-btn').forEach(btn => {
+            btn.className = 'puzzle-filter-btn py-2 rounded-lg bg-chess-panelLight text-gray-300 font-bold text-xs';
+        });
+        if (btnEl) {
+            btnEl.className = 'puzzle-filter-btn py-2 rounded-lg bg-chess-green text-chess-bg font-bold text-xs';
+        }
+
+        filteredPuzzles = diff === 'all' ? [...PUZZLES_DB] : PUZZLES_DB.filter(p => p.difficulty === diff);
+        renderPuzzleQuickList();
+        loadPuzzleByIndex(0);
+    }
+
+    function renderPuzzleQuickList() {
+        const container = document.getElementById('puzzles-quick-list');
+        container.innerHTML = '';
+        filteredPuzzles.forEach((p, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `py-2 rounded-lg font-mono text-xs font-bold border transition ${idx === currentPuzzleIdx ? 'bg-chess-green text-chess-bg border-chess-green' : 'bg-chess-bg text-gray-300 border-chess-border hover:bg-chess-panelLight'}`;
+            btn.textContent = `#${p.id}`;
+            btn.onclick = () => loadPuzzleByIndex(idx);
+            container.appendChild(btn);
+        });
+    }
+
+    function loadPuzzleByIndex(idx) {
+        if (filteredPuzzles.length === 0) return;
+        currentPuzzleIdx = idx % filteredPuzzles.length;
+        const puzzle = filteredPuzzles[currentPuzzleIdx];
+
+        puzzleGame = new Chess(puzzle.fen);
+        puzzleStep = 0;
+        puzzleSelectedSq = null;
+        puzzleLegalMoves = [];
+        puzzleSolvedFlag = false;
+        document.getElementById('puzzle-hint-svg').innerHTML = '';
+
+        const isWhiteTurn = puzzleGame.turn() === 'w';
+        document.getElementById('puzzle-turn-indicator').className = `w-3.5 h-3.5 rounded-full inline-block border ${isWhiteTurn ? 'bg-white border-gray-400' : 'bg-zinc-900 border-gray-500'}`;
+        document.getElementById('puzzle-prompt-text').textContent = isWhiteTurn ? 'دور الأبيض للعب — ابحث عن النقلة الفائزة!' : 'دور الأسود للعب — ابحث عن النقلة الفائزة!';
+        document.getElementById('puzzle-difficulty-badge').textContent = puzzle.difficulty;
+        document.getElementById('puzzle-title-label').textContent = `لغز تكتيكي #${puzzle.id}`;
+        document.getElementById('puzzle-theme-label').textContent = `الفكرة التكتيكية: ${puzzle.theme}`;
+        document.getElementById('puzzle-status-detail').textContent = 'اختر القطعة وحركها إلى المربع الصحيح.';
+        document.getElementById('puzzle-status-detail').className = 'text-xs text-gray-400 pt-1';
+
+        renderPuzzleQuickList();
+        renderPuzzleBoard();
+    }
+
+    function retryCurrentPuzzle() { loadPuzzleByIndex(currentPuzzleIdx); }
+    function loadNextPuzzle() { loadPuzzleByIndex(currentPuzzleIdx + 1); }
+
+    function showPuzzleHint() {
+        const puzzle = filteredPuzzles[currentPuzzleIdx];
+        const expectedUci = puzzle.moves[puzzleStep];
+        if (!expectedUci) return;
+        const from = expectedUci.slice(0, 2);
+        const to = expectedUci.slice(2, 4);
+        const flipped = new Chess(puzzle.fen).turn() === 'b';
+        drawArrowOnSvg(document.getElementById('puzzle-hint-svg'), from, to, flipped, '#f7c631');
+    }
+
+    function renderPuzzleBoard() {
+        const boardEl = document.getElementById('puzzle-board');
+        if (!boardEl) return;
+        boardEl.innerHTML = '';
+        const puzzle = filteredPuzzles[currentPuzzleIdx];
+        const flipped = new Chess(puzzle.fen).turn() === 'b';
+        const boardState = puzzleGame.board();
+        const history = puzzleGame.history({ verbose: true });
+        const lastMove = history.length > 0 ? history[history.length - 1] : null;
+        const theme = BOARD_THEMES[appSettings.boardTheme] || BOARD_THEMES.green;
+
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const row = flipped ? 7 - r : r;
+                const col = flipped ? 7 - c : c;
+                const sqName = String.fromCharCode(97 + col) + (8 - row);
+                const isLight = (row + col) % 2 === 0;
+
+                const sqDiv = document.createElement('div');
+                sqDiv.className = `square ${isLight ? 'light' : 'dark'}`;
+
+                if (puzzleSelectedSq === sqName) sqDiv.classList.add('selected');
+                if (lastMove && (lastMove.from === sqName || lastMove.to === sqName)) {
+                    sqDiv.classList.add(isLight ? 'last-move-light' : 'last-move-dark');
+                }
+
+                if (c === 0) {
+                    const rankSpan = document.createElement('span');
+                    rankSpan.className = 'coord-rank';
+                    rankSpan.style.color = isLight ? theme.dark : theme.light;
+                    rankSpan.textContent = 8 - row;
+                    sqDiv.appendChild(rankSpan);
+                }
+                if (r === 7) {
+                    const fileSpan = document.createElement('span');
+                    fileSpan.className = 'coord-file';
+                    fileSpan.style.color = isLight ? theme.dark : theme.light;
+                    fileSpan.textContent = String.fromCharCode(97 + col);
+                    sqDiv.appendChild(fileSpan);
+                }
+
+                const piece = boardState[row][col];
+                if (piece) {
+                    sqDiv.insertAdjacentHTML('beforeend', getPieceHtml(piece.color + piece.type.toUpperCase()));
+                }
+
+                const legalTarget = puzzleLegalMoves.find(m => m.to === sqName);
+                if (legalTarget) {
+                    const dot = document.createElement('div');
+                    dot.className = legalTarget.captured ? 'legal-capture' : 'legal-dot';
+                    sqDiv.appendChild(dot);
+                }
+
+                sqDiv.onclick = () => handlePuzzleSquareClick(sqName);
+                boardEl.appendChild(sqDiv);
+            }
+        }
+    }
+
+    function handlePuzzleSquareClick(sqName) {
+        if (puzzleSolvedFlag) return;
+        const puzzle = filteredPuzzles[currentPuzzleIdx];
+        const playerColor = new Chess(puzzle.fen).turn();
+        if (puzzleGame.turn() !== playerColor) return;
+
+        const targetMove = puzzleLegalMoves.find(m => m.to === sqName);
+        if (targetMove) {
+            const promo = targetMove.promotion ? 'q' : '';
+            const attemptedUci = targetMove.from + targetMove.to + promo;
+            const expectedUci = puzzle.moves[puzzleStep];
+
+            if (attemptedUci === expectedUci) {
+                puzzleGame.move({ from: targetMove.from, to: targetMove.to, promotion: promo || undefined });
+                puzzleSelectedSq = null;
+                puzzleLegalMoves = [];
+                document.getElementById('puzzle-hint-svg').innerHTML = '';
+                puzzleStep++;
+                playChessSound('move');
+                renderPuzzleBoard();
+
+                if (puzzleStep >= puzzle.moves.length) {
+                    puzzleSolvedFlag = true;
+                    puzzlesSolved++;
+                    puzzlesStreak++;
+                    userPuzzleRating += 14;
+                    document.getElementById('puzzles-solved-count').textContent = puzzlesSolved;
+                    document.getElementById('puzzles-streak-count').textContent = puzzlesStreak;
+                    document.getElementById('user-puzzle-rating').textContent = userPuzzleRating;
+
+                    const statusEl = document.getElementById('puzzle-status-detail');
+                    statusEl.textContent = '🎉 أحسنت! حل صحيح وتكتيك رائع (+14 نقطة).';
+                    statusEl.className = 'text-xs text-chess-green font-extrabold pt-1';
+                    playChessSound('success');
+                    showToast('رائع! حللت اللغز بنجاح 🎉', 'success');
+                } else {
+                    document.getElementById('puzzle-status-detail').textContent = '✅ نقلة ممتازة! أكمل التسلسل التكتيكي...';
+                    document.getElementById('puzzle-status-detail').className = 'text-xs text-chess-green font-bold pt-1';
+                    setTimeout(() => {
+                        const replyUci = puzzle.moves[puzzleStep];
+                        puzzleGame.move({
+                            from: replyUci.slice(0, 2),
+                            to: replyUci.slice(2, 4),
+                            promotion: replyUci[4] || undefined
+                        });
+                        puzzleStep++;
+                        playChessSound('capture');
+                        renderPuzzleBoard();
+                    }, 350);
+                }
+            } else {
+                puzzlesStreak = 0;
+                userPuzzleRating = Math.max(400, userPuzzleRating - 8);
+                document.getElementById('puzzles-streak-count').textContent = '0';
+                document.getElementById('user-puzzle-rating').textContent = userPuzzleRating;
+
+                const statusEl = document.getElementById('puzzle-status-detail');
+                statusEl.textContent = '❌ ليست النقلة الأدق! حاول مرة أخرى أو استخدم التلميح.';
+                statusEl.className = 'text-xs text-red-400 font-bold pt-1';
+                playChessSound('error');
+                puzzleSelectedSq = null;
+                puzzleLegalMoves = [];
+                renderPuzzleBoard();
+            }
+            return;
+        }
+
+        const piece = puzzleGame.get(sqName);
+        if (piece && piece.color === playerColor) {
+            puzzleSelectedSq = sqName;
+            puzzleLegalMoves = puzzleGame.moves({ square: sqName, verbose: true });
+        } else {
+            puzzleSelectedSq = null;
+            puzzleLegalMoves = [];
+        }
+        renderPuzzleBoard();
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (!document.getElementById('tab-analyzer').classList.contains('hidden')) {
+            if (e.key === 'ArrowLeft') prevMove();
+            if (e.key === 'ArrowRight') nextMove();
+        }
+    });
+
+    // =========================================================================
+    // 10. INITIALIZE ALL MODULES & AUTO-LOAD USER SETTINGS ON STARTUP
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+        initPwaManifest();
+        loadSettingsFromStorage();
+        initAnalyzer();
+        initBotModule();
+        initPuzzlesModule();
+
+        // Auto-load saved Chess.com username if configured in Settings
+        if (appSettings.defaultUsername && appSettings.autoLoadUser) {
+            document.getElementById('chesscom-username-input').value = appSettings.defaultUsername;
+            handleSearchChessCom(new Event('submit'));
+        }
+    });
+    </script>
+</body>
+</html>
